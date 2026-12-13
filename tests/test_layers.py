@@ -48,6 +48,34 @@ check(c.r[1] == 0xFD and c.r[3] == 0xF9, "TCA9554: sets one pin, makes it an out
 check(e.get(5) is True, "TCA9554: reads an input pin")
 
 
+class LogChip(Chip):
+    def __init__(self, regs):
+        Chip.__init__(self, regs)
+        self.writes = []
+
+    def writeto_mem(self, a, reg, d):
+        self.writes.append(reg)
+        self.r[reg] = d[0]
+
+
+# the 2.8B's wiring: reset = Waveshare EXIO1 = pin 0, chip select = EXIO3 = pin 2, buzzer = EXIO8 = pin 7
+lc = LogChip({0: 0xFF, 1: 0xFF, 3: 0xFF})
+x = TCA9554(lc)
+x.set(7, 0)
+check(lc.writes == [1, 3] and lc.r[1] == 0x7F and lc.r[3] == 0x7F,
+      "TCA9554: the level is written before the pin becomes an output (the buzzer never sounds)")
+x.set(0, 0)
+x.set(0, 1)
+x.set(2, 0)
+check(lc.r[1] == 0x7B and lc.r[3] == 0x7A, "TCA9554: reset pulse and chip select leave the other pins alone (out=%02x cfg=%02x)" % (lc.r[1], lc.r[3]))
+try:
+    x.set(8, 0)
+    bad_pin = False
+except ValueError:
+    bad_pin = True
+check(bad_pin, "TCA9554: pin 8 (Waveshare's EXIO8 written as 8) is refused instead of silently doing nothing")
+
+
 def axp(st1, st2, gauge, mv):
     return AXP2101(Chip({0: st1, 1: st2, 0xA4: gauge, 0x30: 0, 0x34: (mv >> 8) & 0x3F, 0x35: mv & 0xFF})).read()[:2]
 
