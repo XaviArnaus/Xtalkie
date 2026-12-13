@@ -141,11 +141,20 @@ The two crashes are made on purpose with a bad config. Both use `auto_reboot` so
 
 ## 13. Night clips (0.9.0, only to gather data)
 
+- [ ] Before the first run of 0.10.1+: `bin/xtalkie clips` then `bin/xtalkie clips --clear` (an old, big `/night` made the flash slow).
 - [ ] `bin/xtalkie deploy child --clips`: the serial output says `[clips] night clips ON`; the parent deploy has no `--clips`.
 - [ ] Make a few sounds near the child, wait 2 minutes: `events.csv` minute lines end with `clips=N,clipskip=N,clipw=ms`
   (`clipw` should stay under ~100 ms; the `frame<=` figure in the serial lines too).
 - [ ] The real night, then `bin/xtalkie clips`; open a `_w.wav` in an audio player: 20 s, snoring rhythm visible. **[send]** the folder (or `index.csv`).
 - [ ] `bin/xtalkie arm` afterwards, or redeploy with `--night`.
+
+## 14. Snore learning (0.10.0)
+
+- [ ] Deploy the child, snore or make a regular sound (or let it run the night). The serial output shows `--- learned snore pattern #1: ...`
+  and `events.csv` a `pattern learned` line; after that the alerts for the same kind of sound stop.
+- [ ] Restart the child (`bin/xtalkie reset`): `[child] 1 snore pattern(s) loaded`; the first 2 bursts may still alert, then quiet.
+- [ ] `bin/xtalkie patterns -o patterns.json` after the night. **[send]** it together with `events.csv`: it shows how many patterns the night produced.
+- [ ] A cough, a voice or a bang next to it still alerts (`loud`, `voice`, `odd`, `impact`).
 
 ## What I would watch most
 

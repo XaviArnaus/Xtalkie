@@ -12,7 +12,7 @@ import time
 
 from dsp.gate import Gate
 import version
-from helpers import bootinfo, config, log, watchdog
+from helpers import bootinfo, clock, config, log, patterns, watchdog
 from helpers.nightclips import NightClips
 from net import proto
 from ui.hud import NullHud, volume_actions
@@ -59,17 +59,58 @@ def run(cfg, audio, net, hud=None):
     my_version = version.full()
     my_restart = bootinfo.restart_code()       # 0 = a person started this run, n > 0 = it restarted by itself
     gate = Gate(frame_ms=20, **cfg["gate"])
+    gate.stamper = clock.stamp
+    lcfg = cfg.get("learning", {})
+    pat_path = lcfg.get("path", patterns.PATH)
+    persist = bool(lcfg.get("persist", True)) and not loop
+    save_ms = int(lcfg.get("save_every_s", 300)) * 1000
+    if persist:
+        n_loaded = gate.load(patterns.load(pat_path))
+        print("[child] %d snore pattern(s) loaded" % n_loaded)
+        log.write("child", "patterns loaded,n=%d" % n_loaded)
     nc = None
     ncfg = cfg.get("nightclips", {})
-    if ncfg.get("enabled"):
-        try:
-            nc = NightClips(folder=ncfg.get("folder", "/night"), budget=ncfg["budget"], min_free=ncfg["min_free"], window_s=ncfg["window_s"],
-                            window_every_s=ncfg["window_every_s"])
-            print("[clips] night clips ON: %d KB kept at most, %d files now" % (ncfg["budget"] // 1024, len(nc.files)))
-            log.write("child", "night clips on,files=%d" % len(nc.files))
-        except Exception as e:
-            nc = None
-            print("[clips] night clips could not start:", e)
+    cfg_on = bool(ncfg.get("enabled"))
+
+    def set_clips(on, save=True, boot=False):
+        """Night clips on or off (deploy --clips sets the start value; the parent's menu can change it, and the choice
+        is remembered until the next deploy changes the config)."""
+        nonlocal nc
+        if not on:
+            if nc is not None:
+                nc.stop()
+                nc = None
+        elif nc is None or not nc.on:
+            if boot and bootinfo.crashes() >= 2:
+                print("[clips] night clips NOT started: %d crashes in a row (a crash loop must not be made worse)" % bootinfo.crashes())
+                log.write("child", "night clips not started,crashes=%d" % bootinfo.crashes())
+                return
+            try:
+                nc = NightClips(folder=ncfg.get("folder", "/night"), budget=ncfg["budget"], min_free=ncfg["min_free"],
+                                window_s=ncfg["window_s"], window_every_s=ncfg["window_every_s"],
+                                max_files=ncfg["max_files"], min_gap_s=ncfg["min_gap_s"])
+                print("[clips] night clips ON: %d KB kept at most, %d files now" % (ncfg["budget"] // 1024, len(nc.files)))
+                log.write("child", "night clips on%s,files=%d" % ("" if boot else " (menu)", len(nc.files)))
+            except Exception as e:
+                nc = None
+                print("[clips] night clips could not start:", e)
+        if not on:
+            print("[clips] night clips OFF")
+            if not boot:
+                log.write("child", "night clips off (menu)")
+        if save:
+            config.state_save("clips", 1 if on else 0)
+            config.state_save("clips_cfg", 1 if cfg_on else 0)     # valid only while the deployed setting stays the same
+
+    def clips_state():
+        return 0 if nc is None else (1 if nc.on else 2)
+
+    st0 = config.state_load()
+    want_clips = cfg_on
+    if "clips" in st0 and st0.get("clips_cfg") == (1 if cfg_on else 0):
+        want_clips = bool(st0["clips"])
+    if want_clips:
+        set_clips(True, save=False, boot=True)
 
     sens = min(5, max(1, int(config.state_load().get("sens_level", mc["sens_level"]))))
 
@@ -99,7 +140,8 @@ def run(cfg, audio, net, hud=None):
     streaming = False
     end_pending = False
     live_until = None
-    absorbed_seen = 0
+    learned_seen = 0
+    last_save = now
     n_ignored = 0
     n_alerted = 0
     last_min = now
@@ -111,7 +153,8 @@ def run(cfg, audio, net, hud=None):
     if loop:
         hud.on_link(True)
         hud.set_actions(alarm_preview=lambda: audio.beep(), **volume_actions(audio))
-        hud.set_actions(sens_step=lambda: apply_sens(sens % 5 + 1), get_sens=lambda: sens)
+        hud.set_actions(sens_step=lambda: apply_sens(sens % 5 + 1), get_sens=lambda: sens,
+                        clips_step=lambda: (set_clips(clips_state() != 1), clips_state())[1], get_clips=clips_state)
     audio.open_rx()
     print("[child] listening%s" % (" (loopback test)" if loop else ""))
     try:
@@ -149,11 +192,18 @@ def run(cfg, audio, net, hud=None):
                     alerted = not verdict.startswith("ignored") and not verdict.startswith("noise")
                     nc.event(d_s, pk, mn, z, verdict, alerted, worthy=not verdict.startswith("noise"))
 
-            if gate.absorbed != absorbed_seen:
-                absorbed_seen = gate.absorbed
-                log.write("child", "style changed")
+            if gate.learned != learned_seen:
+                learned_seen = gate.learned
+                q = gate.patterns[-1]
+                log.write("child", "pattern learned,n=%d,dur=%.2f,peak=%.1f,mean=%.1f,zcr=%s,iv=%.1f" % (
+                    len(gate.patterns), q["dur"], q["peak"], q["mean"], "-" if q["zcr"] is None else "%d" % q["zcr"], q["iv"]))
                 if verbose:
-                    print("--- snore style changed: learned the new one ---")
+                    print("--- learned snore pattern #%d: %.1f s bursts, peak %.1f dB, every %.1f s ---" % (
+                        len(gate.patterns), q["dur"], q["peak"], q["iv"]))
+            if persist and gate.pat_dirty and (learned_seen and time.ticks_diff(now, last_save) >= 5000
+                                               or time.ticks_diff(now, last_save) >= save_ms):
+                last_save = now
+                gate.pat_dirty = not patterns.save(gate.export(), pat_path)
             forced = live_until is not None and time.ticks_diff(live_until, now) > 0
             if live_until is not None and not forced:     # a live test just ended
                 live_until = None
@@ -228,6 +278,8 @@ def run(cfg, audio, net, hud=None):
                             live_until = time.ticks_add(now, min(max(arg, 1), 60) * 1000)
                             print("[child] live test for %d s" % min(max(arg, 1), 60))
                             log.write("child", "live test")
+                        elif cmd == proto.CMD_CLIPS and arg in (0, 1):
+                            set_clips(bool(arg))
                         elif cmd == proto.CMD_SENS and 1 <= arg <= 5:
                             apply_sens(arg)
                             print("[child] sensitivity level %d (threshold %.0f dB, sharp-sound limit %.0f dB)" % (
@@ -256,7 +308,8 @@ def run(cfg, audio, net, hud=None):
                 last_hb = now
                 hbseq += 1
                 bpct, bchg = hud.battery_info(now)
-                net.send(proto.pack_hb(hbseq, gate.gate_open, gate.floor_db, bpct, bchg, sens, my_version, my_restart), peer)
+                net.send(proto.pack_hb(hbseq, gate.gate_open, gate.floor_db, bpct, bchg, sens, my_version, my_restart,
+                                      clips_state()), peer)
 
             if loop and end_pending and not outq:
                 end_pending = False
@@ -270,7 +323,7 @@ def run(cfg, audio, net, hud=None):
                 bpct, bext = hud.battery_info(now)
                 log.write("child", "minute,ignored=%d,alerts=%d,floor=%.1f,regime=%d,peer=%d,batt=%s,ext=%d" % (
                     n_ignored, n_alerted, gate.floor_db, 1 if gate.regime else 0, 0 if peer is None else 1,
-                    "?" if bpct is None else bpct, 1 if bext else 0) + (nc.minute() if nc is not None else ""))
+                    "?" if bpct is None else bpct, 1 if bext else 0) + ",patterns=%d" % len(gate.patterns) + (nc.minute() if nc is not None else ""))
                 n_ignored = 0
                 n_alerted = 0
 
@@ -285,4 +338,6 @@ def run(cfg, audio, net, hud=None):
                     "-" if peer is None else ("%s" % (peer[0],)), worst_us // 1000))
                 worst_us = 0
     finally:
+        if persist and gate.pat_dirty:
+            patterns.save(gate.export(), pat_path)
         audio.close()

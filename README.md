@@ -88,6 +88,8 @@ xtalkie deploy child --no-night    ... a deploy without the watchdog; --night is
 xtalkie watch [--log f] [--reset]  the serial output, across restarts
 xtalkie events -o child.csv        the board's events.csv, after a night
 xtalkie deploy child --clips       ... and keep night clips for analysis (off by default)
+xtalkie patterns [-o FILE] [--clear] the snore patterns the child has learned (or forget them)
+xtalkie clips --list               how many night clips the board holds (read-only)
 xtalkie clips [-o DIR] [--clear]   copy the night clips from the board (or delete them)
 xtalkie disarm | arm               watchdog off for a day of tests / on again for the night
 xtalkie settime | reset | clock-probe | clip-probe | versions | test | install
@@ -210,11 +212,26 @@ does only that. If the log shows `-`, run `pc/settime.py`. The serial output at 
 `(system->chip)`, `(system)` or `not set`. Local time only: no time zone and no daylight saving, so set it again after a
 clock change if you want the logs to follow the wall clock.
 
+## How the child learns snoring
+
+The child does not alert on snoring it has learned. A learned **pattern** is a range of burst length and peak (a snore
+can be 0.2 s or 0.8 s, softer or louder) plus its brightness and rhythm; a burst that fits a pattern is ignored while the
+rhythm holds. Anything else alerts: louder, longer or brighter than every learned burst (`loud`, `long`, `voice`),
+a bang (`impact`), too soon after the last snore (`early`), or simply a burst that fits no pattern (`odd`). When three
+alike unmatched bursts arrive at a regular rhythm they become a new pattern (the snoring changed: the alerts stop by
+themselves); a sound that does not repeat keeps alerting. Up to 8 patterns are kept, saved in `/patterns.json` and reloaded
+at start (`bin/xtalkie patterns` shows them, `--clear` forgets them). The `events.csv` has a `pattern learned` line each time.
+Limits to keep in mind: something regular and harmless that is not speech (a clock, a fan clicking) is learned too, which is
+usually right; a baby that whimpers at a regular rhythm below the speech brightness would be learned as well.
+
 ## Night clips (analysis only)
+
+The parent's menu has a CLIPS item (tap to go to it, hold to switch) that sets the child's clips on or off at any time; the child
+remembers it until the next deploy.
 
 Off by default. `bin/xtalkie deploy child --clips` (or `CLIPS=1` in `.env`) makes the child keep audio in `/night`:
 `YYYYMMDD_HHMMSS_e.wav` (an alerted event, with 0.5 s before it) and `..._w.wav` (a 20 s window, at most one per 20 min,
-to see the rhythm of the snoring), plus `index.csv`. Up to 9 MB, 4 MB of flash stay free; when full the oldest event clip
+to see the rhythm of the snoring), plus `index.csv`. Up to 6 MB and 60 files, 4 MB of flash stay free, at most one event clip per 10 s (the flash file system gets very slow with many files; the recorder switches itself off for the run if it does); when full the oldest event clip
 of the busiest hour goes first. Next morning: `bin/xtalkie clips` copies them to `night_clips/<date>/` (they are plain
 16 kHz WAV files). It stops the program and switches the watchdog off: `bin/xtalkie arm` (or a deploy) puts the unit back
 in night mode. `bin/xtalkie clip-probe` measures flash writes with the microphone running (done once; see CHANGELOG 0.9.0).
