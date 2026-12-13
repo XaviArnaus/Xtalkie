@@ -3,6 +3,11 @@
 Bump `VERSION` in `lib/version.py` for every change that goes onto a board, and add a line here.
 `pc/deploy.py` adds the git commit to what the board reports (`+` = modified files), `pc/versions.py` lists the boards.
 
+## 0.11.1
+- `drivers/tca9554.py`: the pin numbering is documented (pins 0..7, the bit number; Waveshare's EXIO1..EXIO8 are pins 0..7) and a
+  pin outside 0..7 now raises `ValueError` instead of silently doing nothing. The AMOLED board uses pins 1 and 2: no change for it.
+  Tests added for the level-before-output order (a buzzer on a pin never sounds) and the range check.
+
 ## 0.11.0
 - The hardware layer is selected, not assumed. `lib/board/` became `lib/boards/ws18_amoled/` (the Waveshare
   ESP32-S3-Touch-AMOLED-1.8), and `lib/boards/__init__.py` picks the board named in `config.json` (`"board"`, default
