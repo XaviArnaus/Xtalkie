@@ -13,9 +13,9 @@ LONG_MS = 1200
 
 class Button:
     def __init__(self):
-        import board
+        import boards
         from machine import Pin
-        self.pin = Pin(board.BOOT, Pin.IN, Pin.PULL_UP)
+        self.pin = Pin(boards.get().BOOT, Pin.IN, Pin.PULL_UP)
         self._t = None
 
     def read(self, now):

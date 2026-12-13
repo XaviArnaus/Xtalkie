@@ -20,8 +20,10 @@ sys.path.insert(0, "/lib")          # our libraries first
 
 import time
 
-from board.audio import Audio
+import boards
 from helpers import config
+
+Audio = boards.load("audio").Audio
 
 
 def main():

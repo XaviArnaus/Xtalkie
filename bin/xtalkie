@@ -337,6 +337,44 @@ cmd_clips() {
   return 0
 }
 
+cmd_backup() {
+  CURRENT_CMD=backup
+  local dest=""
+  PORT_ARG=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help) help_for backup; return 0 ;;
+      -p|--port) need_value "$1" "${2:-}"; PORT_ARG="$2"; shift ;;
+      -o|--out) need_value "$1" "${2:-}"; dest="$2"; shift ;;
+      *) if is_port_arg "$1"; then PORT_ARG="$1"; else die "backup: unknown argument $1"; fi ;;
+    esac
+    shift
+  done
+  need_mpremote; resolve_port "$PORT_ARG"
+  disarm_board
+  note "The program on the board is stopped and its watchdog is off; run '$0 arm' (or deploy --night) to put it back to night mode."
+  [ -n "$dest" ] || dest="$ROOT/backups/$(date +%Y%m%d_%H%M%S)"
+  mkdir -p "$dest" || die "could not create $dest"
+  local f got=0 missing=""
+  for f in config.json state.json events.csv events.old.csv patterns.json; do
+    if "$PY" -m mpremote connect "$PORT" fs cp ":$f" "$dest/$f" >/dev/null 2>&1; then
+      got=$((got + 1))
+      printf '  %-16s %s bytes\n' "$f" "$(wc -c < "$dest/$f" | tr -d ' ')"
+    else
+      rm -f "$dest/$f"
+      missing="$missing $f"
+    fi
+  done
+  if [ "$got" = 0 ]; then
+    rmdir "$dest" 2>/dev/null
+    die "nothing could be read from $PORT (is a program of this project on the board? Is Thonny closed?)"
+  fi
+  echo "saved $got file(s) to $dest"
+  if [ -n "$missing" ]; then note "not on the board (nothing to save):$missing"; fi
+  note "config.json holds the WiFi password (backups/ is git-ignored). The night clips are not included: use '$0 clips'."
+  return 0
+}
+
 cmd_reset() {
   CURRENT_CMD=reset
   simple_port_args "$@"
@@ -439,7 +477,7 @@ cmd_versions() {
 
 cmd_deploy() {
   CURRENT_CMD=deploy
-  local role="" ssid="$CFG_SSID" pass="$CFG_PASSWORD" night="$CFG_NIGHT" clips="$CFG_CLIPS"
+  local role="" ssid="$CFG_SSID" pass="$CFG_PASSWORD" night="$CFG_NIGHT" clips="$CFG_CLIPS" board=""
   local extra=()
   PORT_ARG=""
   while [ $# -gt 0 ]; do
@@ -449,6 +487,7 @@ cmd_deploy() {
         [ -z "$role" ] || die "deploy: one role only (got $role and $1)"; role="$1" ;;
       -p|--port) need_value "$1" "${2:-}"; PORT_ARG="$2"; shift ;;
       --ssid) need_value "$1" "${2:-}"; ssid="$2"; shift ;;
+      --board) need_value "$1" "${2:-}"; board="$2"; shift ;;
       --password) need_value "$1" "${2:-}"; pass="$2"; shift ;;
       --night) night=1 ;;
       --no-night) night=0 ;;
@@ -480,6 +519,7 @@ cmd_deploy() {
   local dargs=() night_txt="off"
   case "$night" in 1|true|yes|on|TRUE|YES|ON) dargs+=(--night); night_txt="on" ;; esac
   [ $wifi = 1 ] && dargs+=(--ssid "$ssid" --password "$pass")
+  [ -n "$board" ] && dargs+=(--board "$board")
   local clips_txt="off"
   case "$clips" in 1|true|yes|on|TRUE|YES|ON)
     case "$role" in
@@ -528,6 +568,7 @@ Commands:
   clips [port]            Copy the night clips (/night) from the board to night_clips/<date>/. --list counts them, --clear deletes them.
   patterns [port]         Print the snore patterns the child has learned (-o FILE to save, --clear to forget them).
   events [port]           Print the board's events.csv (-o FILE to save it, --old for events.old.csv).
+  backup [port]           Copy config.json, state.json, the event logs and patterns.json to backups/<date>/ (before a deploy).
   versions [port ...]     List the version and role of the connected boards.
   test                    Run the host-side tests (no board needed).
   help [command]          This text, or help for one command.
@@ -570,6 +611,8 @@ Options:
   --ssid NAME, --password PW   WiFi settings (default: WIFI_SSID / WIFI_PASSWORD from .env; asked for if missing)
   --night / --no-night         unattended use: restart after a crash or hang (default: NIGHT from .env, 1 if unset)
   --clean                      also delete the files of the old flat layout
+  --board NAME                 the hardware of this unit: a folder in lib/boards/ (default ws18_amoled). Only that board's
+                               code is copied; the other boards' folders and the old lib/board are removed from the unit.
   --no-reset                   do not restart the board afterwards
   --clips / --no-clips         child only: keep audio clips of the alerted events for analysis (default: CLIPS from .env,
                                0 if unset: it is only for gathering data, not for normal use)
@@ -625,8 +668,17 @@ Lists the software version and role of the connected boards (all of them when no
 restarted afterwards unless --no-reset.
 EOF
     ;;
+    backup) cat <<EOF
+Usage: $0 backup [port] [-o DIR]
+Copies what a deploy or a long run could lose from the board to DIR (default backups/<date>/): config.json (a deploy
+rewrites it), state.json, events.csv, events.old.csv (the log rotates and keeps only two files) and patterns.json (child
+unit). Files the board does not have are skipped. The night clips are not included: use "$0 clips".
+config.json holds the WiFi password: backups/ is in .gitignore.
+Stops the program on the board and switches its watchdog off (like clips): run "$0 arm" or deploy --night afterwards.
+EOF
+    ;;
     test) echo "Usage: $0 test    Runs python tests/run_all.py: every host-side test, no board needed (about 2 minutes)." ;;
-    *) die "no help for '$1'. Commands: install ports deploy watch reset settime disarm arm clock-probe clip-probe clips patterns events versions test" ;;
+    *) die "no help for '$1'. Commands: install ports deploy watch reset settime disarm arm clock-probe clip-probe clips backup patterns events versions test" ;;
   esac
 }
 
@@ -647,6 +699,7 @@ case "$cmd" in
   clock-probe|clock_probe) cmd_clock_probe "$@" ;;
   clip-probe|clip_probe) cmd_clip_probe "$@" ;;
   clips) cmd_clips "$@" ;;
+  backup) cmd_backup "$@" ;;
   watch) cmd_watch "$@" ;;
   reset) cmd_reset "$@" ;;
   patterns) cmd_patterns "$@" ;;

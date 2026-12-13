@@ -15,8 +15,9 @@ def open_screen(cfg, i2c):
     if not u["enabled"]:
         return None, None
     try:
-        import board
-        from board.display import Display
+        import boards
+        board = boards.get(cfg.get("board"))
+        Display = boards.load("display").Display
         from ui.gfx import Gfx
         d = Display(i2c, manual=u.get("manual_refresh", False))
         d.init()

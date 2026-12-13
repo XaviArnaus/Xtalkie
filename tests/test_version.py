@@ -100,7 +100,7 @@ check(not any(t[0] == "RESTART: CRASH" for t in g.t) and any(t[0] == "HOLD BUTTO
 check(max(len(x) for x in ("RESTART: NO CLEAN STOP X250", "STARTED BY A PERSON", "RESTART: CRASH X250")) <= 28, "the start notes fit the screen")
 
 # ---- Hud decision
-import board
+from boards import ws18_amoled as board
 from helpers import config
 from ui.hud import Hud
 

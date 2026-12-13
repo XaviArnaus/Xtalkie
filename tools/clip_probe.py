@@ -20,7 +20,7 @@ import gc
 import os
 import time
 
-import board
+import boards
 
 FILE = "/_clip_probe.bin"
 FRAME_BYTES = 640                   # 320 samples of 16 bit: one 20 ms frame at 16 kHz
@@ -111,7 +111,7 @@ def gap_line(name, gaps):
 
 
 def live():
-    from board.audio import Audio
+    Audio = boards.load("audio").Audio
     audio = Audio()
     audio.start()
     audio.open_rx()

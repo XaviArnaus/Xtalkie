@@ -8,7 +8,7 @@ from common import check, finish, patch_time
 patch_time()
 import machine
 from drivers.pcf85063 import PCF85063
-from board import rtc
+from boards.ws18_amoled import rtc
 from helpers import clock, log
 
 

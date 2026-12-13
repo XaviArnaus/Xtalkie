@@ -27,8 +27,11 @@ venv/
 
 # audio copied from the board by bin/xtalkie clips
 night_clips/
-child/
-parent/
+child/**
+parent/**
+
+# copies of a board's config.json (WiFi password), state, logs and patterns by bin/xtalkie backup
+backups/
 
 # events copied from the board by bin/xtalkie events
 *.csv

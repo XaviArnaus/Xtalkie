@@ -63,8 +63,8 @@ check(bootscr.should_show("always", "child", False) and not bootscr.should_show(
 
 # ---------------------------------------------------------------- the Boot screen
 print("-- the start-up screen")
-import board
-from board.display import Display
+from boards import ws18_amoled as board
+from boards.ws18_amoled.display import Display
 from ui import screens as S_
 from ui.gfx import Gfx
 
@@ -223,7 +223,7 @@ print("-- main.py: the start of each role")
 import app.child as app_child
 import app.parent as app_parent
 import app.play as app_play
-from board.audio import Audio
+from boards.ws18_amoled.audio import Audio
 
 beeps = []
 Audio.beep = lambda self, **k: beeps.append(k)

@@ -14,8 +14,8 @@ import gc
 gc.collect()                       # release anything an earlier run left on the display bus
 import time
 
-import board
-from board.display import Display
+from boards import ws18_amoled as board      # this demo is for the AMOLED screens and the AXP2101 of that board
+from boards.ws18_amoled.display import Display
 from drivers.axp2101 import AXP2101
 from helpers import config
 from ui import screens as S

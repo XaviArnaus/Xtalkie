@@ -17,7 +17,7 @@ import sys
 
 def board_code(now=None):
     """The Python the board runs: set both clocks (chip + the ESP32's own), then print what it reads back.
-    Falls back to the ESP32's clock alone when the board has no /lib/board/rtc.py yet."""
+    Falls back to the ESP32's clock alone when the board has no /lib/boards package or no rtc module yet."""
     n = now or datetime.datetime.now()
     t = "(%d, %d, %d, %d, %d, %d, %d)" % (n.year, n.month, n.day, n.weekday(), n.hour, n.minute, n.second)
     return ("import sys\n"
@@ -25,7 +25,8 @@ def board_code(now=None):
             "import machine, time\n"
             "t = %s\n"
             "try:\n"
-            "    from board import rtc\n"
+            "    import boards\n"
+            "    rtc = boards.load('rtc')\n"
             "    chip = rtc.set(t)\n"
             "except Exception:\n"
             "    machine.RTC().datetime(t + (0,))\n"

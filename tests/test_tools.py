@@ -48,7 +48,7 @@ run(os.path.join(TOOLS, "cleanup_old.py"), lambda s: s.replace('os.listdir("/")'
 check(sorted(os.listdir(root)) == ["config.json", "main.py", "state.json"], "tools/cleanup_old.py removes the old flat files and keeps main.py / config.json / state.json")
 
 # record_raw with a fake Audio
-fake = types.ModuleType("board.audio")
+fake = types.ModuleType("boards.ws18_amoled.audio")
 class Audio:
     def __init__(self, **k): self.i = 0
     def start(self): pass
@@ -58,8 +58,8 @@ class Audio:
         self.i += 1
         return struct.pack("<320h", *([self.i % 30000] * 320)), -60.0, 40
 fake.Audio = Audio
-real_mod = sys.modules.get("board.audio")
-sys.modules["board.audio"] = fake
+real_mod = sys.modules.get("boards.ws18_amoled.audio")
+sys.modules["boards.ws18_amoled.audio"] = fake
 real_open = builtins.open
 raw = os.path.join(tmp, "raw_child_snore.raw")
 builtins.open = lambda p, *a, **k: real_open(raw if isinstance(p, str) and p.startswith("/raw_") else p, *a, **k)
@@ -67,8 +67,8 @@ try:
     run(os.path.join(TOOLS, "record_raw.py"), lambda s: s.replace("SECONDS = 120", "SECONDS = 2").replace("START_DELAY_S = 5", "START_DELAY_S = 1"))
 finally:
     builtins.open = real_open
-    if real_mod: sys.modules["board.audio"] = real_mod
-    else: del sys.modules["board.audio"]
+    if real_mod: sys.modules["boards.ws18_amoled.audio"] = real_mod
+    else: del sys.modules["boards.ws18_amoled.audio"]
 check(os.path.getsize(raw) == 100 * 640, "tools/record_raw.py writes 16-bit mono frames (%d bytes)" % os.path.getsize(raw))
 
 # main.py: idle role, legacy warning

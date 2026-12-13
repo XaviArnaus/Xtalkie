@@ -5,6 +5,7 @@
     python deploy.py COM5 child --ssid xtalkie --password MySecret123
     python deploy.py /dev/ttyACM0 parent --ssid xtalkie --password MySecret123 --night
     python deploy.py COM5 parent --clean        (also deletes the files of the old flat layout)
+    python deploy.py COM5 parent --board NAME   (hardware: a folder in lib/boards/; only that board is copied)
 
 Close Thonny first (only one program can use the serial port). Needs:  pip install mpremote
 A board running with --night is first restarted without its watchdog (it would reset itself about 15 s into the
@@ -22,11 +23,16 @@ import time
 
 from settime import board_code as clock_code
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+from helpers import config as xconfig            # DEFAULTS["board"]: the board a deploy without --board means
+
 LEGACY = ["audio.py", "board.py", "config.py", "es8311.py", "gate2.py", "gfx.py", "log.py", "master.py",
           "net.py", "power.py", "proto.py", "screen.py", "slave.py", "ui.py", "watchdog.py", "disk.py",
           "ui_demo.py", "screen_probe.py", "battery_check.py", "record_raw.py", "README.txt"]
 ROOT_FILES = ["main.py", "README.md"]
 STALE = ["lib/app/master.py", "lib/app/slave.py"]      # renamed in 0.7.0 (child.py, parent.py): not left behind on a board
+STALE_DIRS = ["lib/board"]                           # became lib/boards/<name>: the old folder is not left on a board
 DIRS = ["lib", "tools"]
 
 # A board deployed with --night runs a hardware watchdog (auto_reboot). mpremote stops the program, nobody feeds the
@@ -91,6 +97,8 @@ def main():
     ap.add_argument("role", choices=["child", "parent", "loopback", "play", "idle", "master", "slave"],
                     help="master / slave are the old names of child / parent")
     ap.add_argument("--ssid")
+    ap.add_argument("--board", help="hardware of this unit: a folder in lib/boards/ (default: %s); only that board is "
+                                    "copied, and a non-default name is written to config.json" % xconfig.DEFAULTS["board"])
     ap.add_argument("--password")
     ap.add_argument("--night", action="store_true",
                     help="unattended use: auto_reboot on (restart after a crash or a hang)")
@@ -108,7 +116,16 @@ def main():
 
     src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the project folder
 
+    boards_dir = os.path.join(src, "lib", "boards")
+    available = sorted(d for d in os.listdir(boards_dir)
+                       if os.path.isdir(os.path.join(boards_dir, d)) and not d.startswith("__"))
+    board = args.board or xconfig.DEFAULTS["board"]
+    if board not in available:
+        sys.exit("unknown board '%s'; the boards in lib/boards/ are: %s" % (board, ", ".join(available)))
+
     cfg = {"role": {"master": "child", "slave": "parent"}.get(args.role, args.role)}
+    if args.board:
+        cfg["board"] = args.board                       # the default needs no entry: helpers/config.py supplies it
     wifi = {}
     if args.ssid:
         wifi["ssid"] = args.ssid
@@ -144,12 +161,20 @@ def main():
     for name in STALE:
         mp("fs", "rm", ":" + name, check=False)
 
+    for d in STALE_DIRS:
+        mp("fs", "rm", "-r", ":" + d, check=False)       # needs a recent mpremote; if it cannot, delete the folder by hand
+    for other in available:
+        if other != board:
+            mp("fs", "rm", "-r", ":lib/boards/" + other, check=False)   # a board this unit does not run on
+
     for name in ROOT_FILES:
         mp("fs", "cp", os.path.join(src, name), ":" + name)
     for d in DIRS:
         for dp, dn, fn in os.walk(os.path.join(src, d)):
             dn[:] = sorted(x for x in dn if x != "__pycache__")     # pruned before the walk descends
             rel = os.path.relpath(dp, src).replace(os.sep, "/")
+            if rel == "lib/boards":
+                dn[:] = [x for x in dn if x == board]           # only this unit's board goes onto it
             mp("fs", "mkdir", ":" + rel, check=False)           # already there is fine
             for f in sorted(fn):
                 if f.endswith(".pyc") or f == "_build.py":      # _build.py is written below, never taken from disk
@@ -178,7 +203,7 @@ def main():
 
     if not args.no_clock:
         print("setting the board's clock to this computer's time (the logs get a date and time)")
-        mp("exec", clock_code(), check=False)           # needs /lib/board/rtc.py, which was copied above
+        mp("exec", clock_code(), check=False)           # needs the board's rtc module, which was copied above
 
     if not args.no_reset:
         # tell the board a person restarts it (so the child unit shows its start-up screen); old code may lack this

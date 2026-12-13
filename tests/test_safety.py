@@ -9,7 +9,7 @@ from common import check, finish, patch_time
 
 patch_time(real=True)
 import ui.hud as ui
-import board
+from boards import ws18_amoled as board
 from app import child, parent
 from helpers import config, log
 from net.link import Net

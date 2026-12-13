@@ -133,7 +133,7 @@ check(menu.RoleSwitch("loopback").idx == 0, "a role outside the list (loopback) 
 
 # ---------------------------------------------------------------- the parent unit's ROLE menu
 print("-- the parent unit: MENU > ROLE")
-import board
+from boards import ws18_amoled as board
 import ui.hud as ui
 from ui import boot as bootscr
 

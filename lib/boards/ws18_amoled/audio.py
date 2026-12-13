@@ -1,4 +1,4 @@
-# board/audio.py -- ES8311 codec + I2S: read mic frames (with level / zero-crossing analysis), play frames, beep.
+# boards/ws18_amoled/audio.py -- ES8311 codec + I2S: read mic frames (with level / zero-crossing analysis), play frames, beep.
 # The I2S peripheral works in ONE direction at a time here (half duplex): open_rx() or open_tx().
 import math
 import struct
@@ -6,7 +6,7 @@ import time
 from array import array
 from machine import Pin, I2S
 
-import board
+from boards import ws18_amoled as board
 from drivers.es8311 import ES8311
 
 _FMT = "<%dh" % board.FRAMES

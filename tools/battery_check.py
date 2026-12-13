@@ -11,7 +11,7 @@ import gc
 gc.collect()
 import time
 
-import board
+from boards import ws18_amoled as board      # the AXP2101 power chip belongs to that board
 from drivers.axp2101 import AXP2101
 
 b = AXP2101(board.i2c())
