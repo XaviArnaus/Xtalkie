@@ -19,20 +19,26 @@ lib/                 everything else; each layer only uses the layers above it i
     tca9554.py         I/O expander (panel power and reset lines)
     pcf85063.py        real-time clock chip (keeps the time while the board is off)
     sh8601.py          AMOLED panel, through the firmware's `amoled` module
+    lvgl/              drivers for the lvgl_micropython firmware (they need its modules: not importable on the computer)
+      st7701.py          ST7701 RGB panel: the firmware's class, with the board's own init sequence
   boards/            one package per board: wiring, and the peripherals built from the drivers
     __init__.py        picks the board named in config.json ("board"): boards.get(), boards.load("audio")
-    ws18_amoled/       Waveshare ESP32-S3-Touch-AMOLED-1.8 (the only board so far; the default)
+    ws18_amoled/       Waveshare ESP32-S3-Touch-AMOLED-1.8 (the default)
       __init__.py        pin map, constants, the shared I2C bus
       audio.py           I2S + ES8311: capture frames, play frames, beep, automatic gain
       display.py         TCA9554 + SH8601: panel power/reset, show / hide by brightness
       rtc.py             the clocks: makes the clock chip and the ESP32's own clock agree at boot, sets both
+    ws28b_lcd/         Waveshare ESP32-S3-Touch-LCD-2.8B: 480x640 RGB panel, touch, no audio (work in progress: the display only)
+      __init__.py        pin map, panel timing, expander pins, the shared (software) I2C bus
+      panel_init.py      the panel's ST7701 init sequence, as data
+      display.py         expander reset, RGB bus, 3-wire link, driver: Display.init() / show() / hide()
   helpers/           config.py (config.json + state.json), log.py (rotating log), clock.py (date and time stamp), watchdog.py, clips.py (WAV clips, capped)
   net/               link.py (WiFi access point / station + UDP), proto.py (wire protocol)
   dsp/               gate.py (the detection algorithm), clipper.py (level trigger for the play mode), effects.py (speed); no hardware access
   ui/                gfx.py (font + icons), screens.py (the screens), hud.py (button, battery, menu, test mode), playui.py (play screen)
   app/               child.py (child room), parent.py (parent), play.py (voice game)
 tools/               run by hand from Thonny (never at boot)
-  ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py
+  ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py  lcd_color_test.py
 pc/                  runs on the computer, not on the board
   deploy.py          copies the project to a board and writes its config.json
   versions.py        lists the software version and role of every connected board (restarts them afterwards)
@@ -76,6 +82,26 @@ The boards run the MicroPython build with the `amoled` display module from
 <https://github.com/dobodu/Lilygo_Waveshare_Amoled_Micropython> (folder `firmware/`). This project was developed with
 `firmware_2026_05_02.bin` (MicroPython 1.28 preview, ESP-IDF 5.5.2). The binary is not part of this repository.
 Board: Waveshare ESP32-S3-Touch-AMOLED-1.8, original revision (SH8601 panel, FT3168 touch).
+
+### Waveshare ESP32-S3-Touch-LCD-2.8B: the lvgl_micropython firmware
+
+This board runs another firmware: MicroPython with LVGL and the RGB display driver compiled in, from
+<https://github.com/lvgl-micropython/lvgl_micropython>. The unit used here runs MicroPython 1.27.0 (ESP-IDF 5.5), built
+from commit `d2d2646` on a Mac with:
+
+```
+brew install cmake ninja python
+git clone https://github.com/lvgl-micropython/lvgl_micropython
+cd lvgl_micropython
+git checkout d2d2646                  # the commit this project was developed with
+python3 make.py esp32 BOARD=ESP32_GENERIC_S3 BOARD_VARIANT=SPIRAM_OCT --flash-size=16 DISPLAY=st7701 INDEV=gt911
+```
+
+`SPIRAM_OCT` switches on the board's 8 MB of PSRAM, which the screen needs. The build prints the `esptool` command to flash
+it (the file is `build/lvgl_micropy_ESP32_GENERIC_S3-SPIRAM_OCT-16.bin`, written at offset 0; it erases the board). Read the
+upstream README before cloning: it says not to run any submodule commands, and to clone again instead of updating. The
+binary is not part of this repository. Keep a backup of a board's flash before flashing it
+(`esptool read_flash 0 0x1000000 backup.bin`).
 
 ## The `xtalkie` command (everything you run on the computer)
 
