@@ -3,6 +3,7 @@
 import json
 
 DEFAULTS = {
+    "board": "ws18_amoled",     # the hardware of this unit: a folder in lib/boards/ (ws18_amoled | ws28b_lcd once added)
     "role": "loopback",          # child (unit in the child's room) | parent (unit with the parent) | loopback (test on one board) | play (voice game)
     "port": 4747,
     "cpu_mhz": 160,              # 80 / 160 / 240. Lower = less battery; 160 leaves plenty of headroom for the audio loop

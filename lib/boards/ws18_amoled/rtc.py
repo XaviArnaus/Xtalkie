@@ -1,9 +1,9 @@
-# board/rtc.py -- the board's clocks: the ESP32's own clock (survives a restart, lost when the power is cut) and the
+# boards/ws18_amoled/rtc.py -- the board's clocks: the ESP32's own clock (survives a restart, lost when the power is cut) and the
 # PCF85063 chip (keeps counting while the board is off). At boot init() makes them agree; set() sets both.
 # The time is the local time as the person set it (pc/deploy.py, pc/settime.py): no time zone, no daylight saving.
 import time
 
-import board
+from boards import ws18_amoled as board
 from drivers.pcf85063 import PCF85063
 
 MIN_YEAR = 2024            # a clock that still says 2000 was never set

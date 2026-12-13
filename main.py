@@ -1,7 +1,7 @@
 # main.py -- runs at boot. Reads /config.json and starts the role of this board.
 #
 #   /main.py  /config.json  /README.md     <- the project
-#   /lib/...                                 <- everything else (drivers, board, helpers, net, dsp, ui, app)
+#   /lib/...                                 <- everything else (drivers, boards, helpers, net, dsp, ui, app)
 #   /tools/...                               <- diagnostics you run by hand from Thonny
 #
 # Start-up order: config, then the panel (opened once, shared with the HUD), then audio, network, ready.
@@ -93,7 +93,8 @@ def main():
 
     from helpers import bootinfo
     from ui import boot as bootscr
-    import board
+    import boards
+    board = boards.get(cfg["board"])                      # the hardware of this unit (lib/boards/<name>/)
     u = cfg["ui"]
     info = bootinfo.begin()
     show = bootscr.should_show(u["boot_screen"], role, info["manual"])
@@ -103,7 +104,7 @@ def main():
     i2c = board.i2c()
     clock_note = "unavailable"
     try:
-        from board import rtc
+        rtc = boards.load("rtc")
         src = rtc.init(i2c)
         from helpers import clock
         was = {True: "kept", False: "lost", None: "?"}[rtc.INFO["system_was_set"]]
@@ -134,7 +135,7 @@ def main():
     except Exception as e:
         print("[cpu] frequency not changed:", e)
 
-    from board.audio import Audio
+    Audio = boards.load("audio").Audio
     a = cfg["audio"]
     level = config.state_load().get("volume_level", a["volume_level"])
     audio = Audio(mic_gain=a["mic_gain"], volume=a["volume"], playback_gain=a["playback_gain"],

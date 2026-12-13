@@ -13,7 +13,7 @@ import gc
 gc.collect()
 import time
 
-import board
+from boards import ws18_amoled as board      # this probe drives the AMOLED panel of that board directly
 from drivers.tca9554 import TCA9554
 from machine import Pin, SPI
 import amoled

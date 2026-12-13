@@ -1,9 +1,9 @@
-# board/display.py -- the AMOLED panel of this board: power and reset through the TCA9554 expander,
+# boards/ws18_amoled/display.py -- the AMOLED panel of this board: power and reset through the TCA9554 expander,
 # the SH8601 panel, and "on / off" by brightness. Drawing is done by the caller (see ui/gfx.py): draw into
 # `panel`, then call show(). The panel is dark (brightness 0, black picture) until show() is called.
 import time
 
-import board
+from boards import ws18_amoled as board
 from drivers.sh8601 import SH8601
 from drivers.tca9554 import TCA9554
 

@@ -1,5 +1,6 @@
-# board/__init__.py -- the Waveshare ESP32-S3-Touch-AMOLED-1.8: pins, constants and the shared I2C bus.
-# Peripherals built from the chip drivers live next to this file (board/audio.py, board/display.py).
+# boards/ws18_amoled/__init__.py -- the Waveshare ESP32-S3-Touch-AMOLED-1.8: pins, constants and the shared I2C bus.
+# Peripherals built from the chip drivers live next to this file (audio.py, display.py, rtc.py).
+# Selected with "board": "ws18_amoled" in config.json (the default); see lib/boards/__init__.py.
 
 SDA, SCL = 15, 14                       # I2C: codec, expander, PMU, ...
 I2S_SCK, I2S_WS, I2S_DOUT, I2S_DIN = 9, 45, 8, 10

@@ -29,9 +29,9 @@ def _play(audio, frames):
 def run(cfg, audio, ui=None, store=None):
     pc = cfg["play"]
     if ui is None:
-        import board
+        import boards
         from ui.playui import PlayUi
-        ui = PlayUi(cfg, board.i2c())
+        ui = PlayUi(cfg, boards.get().i2c())
     if store is None and pc["save"]:
         from helpers.clips import ClipStore
         store = ClipStore(pc["dir"], pc["max_total_kb"] * 1000, pc["min_free_kb"] * 1000)

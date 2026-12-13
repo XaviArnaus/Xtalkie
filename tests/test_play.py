@@ -94,7 +94,7 @@ check(resample_frames(f10, 1.0) == f10, "speed 1.0 leaves the clip as it is")
 check(all(len(f) == FR * 2 for f in resample_frames(f10, 1.37)), "every frame keeps its exact size")
 
 print("-- the screen")
-import board
+from boards import ws18_amoled as board
 from helpers import config
 import ui.playui as pui
 cfg = config.load("/nonexistent")

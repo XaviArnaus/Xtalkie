@@ -3,6 +3,21 @@
 Bump `VERSION` in `lib/version.py` for every change that goes onto a board, and add a line here.
 `pc/deploy.py` adds the git commit to what the board reports (`+` = modified files), `pc/versions.py` lists the boards.
 
+## 0.11.0
+- The hardware layer is selected, not assumed. `lib/board/` became `lib/boards/ws18_amoled/` (the Waveshare
+  ESP32-S3-Touch-AMOLED-1.8), and `lib/boards/__init__.py` picks the board named in `config.json` (`"board"`, default
+  `ws18_amoled`, so existing units and config files need no change): `boards.get()` gives its constants and `i2c()`,
+  `boards.load("audio")` one of its modules. This prepares other boards (the parent unit on the Waveshare
+  ESP32-S3-Touch-LCD-2.8B is next). The behaviour of the units does not change, and the wire protocol is untouched, so a
+  0.11.0 unit and a 0.10.2 unit still work together (the status screen shows the version difference until both are updated).
+- `pc/deploy.py --board NAME`: only that board's folder is copied; the other boards' folders and the old `lib/board` are
+  removed from the unit (needs a recent mpremote), and a name other than the default is written to `config.json`.
+- `bin/xtalkie backup [port]` copies `config.json`, `state.json`, `events.csv`, `events.old.csv` and `patterns.json` (those the board
+  has) to `backups/<date>/` (git-ignored), for use before a deploy: a deploy rewrites `config.json`, and the log keeps only two files.
+  `bin/xtalkie deploy --board NAME` passes the new option on.
+- `tools/screen_probe.py`, `battery_check.py` and `ui_demo.py` name the AMOLED board explicitly; the other tools use the
+  selected board. Tests and README follow the new layout.
+
 ## 0.10.2
 - A CLIPS item in the parent's menu (MENU: TEST LIVE, TEST ALARM, VOLUME, MIC, CLIPS, ROLE, EXIT) switches the child's night
   clips on or off, so a unit can be set up for the night without a computer. It shows `CLIPS ON`, `OFF`, `STOP` (the child

@@ -9,6 +9,9 @@ sys.path.insert(0, os.path.join(HERE, "stubs"))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 sys.path.insert(0, ROOT)
 
+import boards                       # the tests run on the AMOLED board: its pins and the stubs in tests/stubs
+boards.get("ws18_amoled")
+
 
 def patch_time(real=False):
     """real=True: sleeping really sleeps (threaded simulations). Otherwise sleeping is instantaneous."""

@@ -24,7 +24,7 @@ if "/lib" in sys.path:
 sys.path.insert(0, "/lib")          # our libraries first
 import time
 
-import board
+import boards
 
 KNOWN = {0x18: "ES8311 audio codec", 0x20: "TCA9554 I/O expander", 0x34: "AXP2101 power chip", 0x38: "FT3168 touch",
          0x51: "PCF85063 clock chip", 0x6B: "QMI8658 motion sensor", 0x6A: "QMI8658 motion sensor (alt)"}
@@ -53,7 +53,7 @@ def system_time():
 
 
 def main():
-    i2c = board.i2c()
+    i2c = boards.get().i2c()
     found = i2c.scan()
     print("XT-I2C", " ".join("0x%02X" % a for a in found))
     for a in found:

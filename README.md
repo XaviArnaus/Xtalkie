@@ -7,7 +7,7 @@ needs attention) and a **parent** with the parent (plays the audio, shows a bell
 
 ```
 main.py              starts the role named in config.json
-config.json          per board: role, WiFi, settings (not in this folder: deploy.py / you create it)
+config.json          per unit: board (hardware), role, WiFi, settings (not in this folder: deploy.py / you create it)
 config.example.json  an example to copy
 README.md
 CHANGELOG.md         what changed in each version (bump VERSION in lib/version.py for every change put on a board)
@@ -19,11 +19,13 @@ lib/                 everything else; each layer only uses the layers above it i
     tca9554.py         I/O expander (panel power and reset lines)
     pcf85063.py        real-time clock chip (keeps the time while the board is off)
     sh8601.py          AMOLED panel, through the firmware's `amoled` module
-  board/             this board: wiring, and the peripherals built from the drivers
-    __init__.py        pin map, constants, the shared I2C bus      (import board)
-    audio.py           I2S + ES8311: capture frames, play frames, beep, automatic gain
-    display.py         TCA9554 + SH8601: panel power/reset, show / hide by brightness
-    rtc.py             the clocks: makes the clock chip and the ESP32's own clock agree at boot, sets both
+  boards/            one package per board: wiring, and the peripherals built from the drivers
+    __init__.py        picks the board named in config.json ("board"): boards.get(), boards.load("audio")
+    ws18_amoled/       Waveshare ESP32-S3-Touch-AMOLED-1.8 (the only board so far; the default)
+      __init__.py        pin map, constants, the shared I2C bus
+      audio.py           I2S + ES8311: capture frames, play frames, beep, automatic gain
+      display.py         TCA9554 + SH8601: panel power/reset, show / hide by brightness
+      rtc.py             the clocks: makes the clock chip and the ESP32's own clock agree at boot, sets both
   helpers/           config.py (config.json + state.json), log.py (rotating log), clock.py (date and time stamp), watchdog.py, clips.py (WAV clips, capped)
   net/               link.py (WiFi access point / station + UDP), proto.py (wire protocol)
   dsp/               gate.py (the detection algorithm), clipper.py (level trigger for the play mode), effects.py (speed); no hardware access
@@ -42,20 +44,22 @@ tests/               host-side tests: Python 3 only, no hardware (see "Tests")
 .gitignore           keeps config.json (WiFi password), state.json, logs and recordings out of Git
 ```
 
-Rules: `drivers/` imports nothing of ours. `board/` uses `drivers/`. `helpers/`, `net/`, `dsp/` need no hardware.
-`ui/` may use `board/`. `app/` may use everything. Modules are imported by package, e.g.
-`from drivers.axp2101 import AXP2101`, `from board.audio import Audio`, `from dsp.gate import Gate`.
+Rules: `drivers/` imports nothing of ours. `boards/` uses `drivers/`. `helpers/`, `net/`, `dsp/` need no hardware.
+`ui/` may use `boards/`. `app/` may use everything. Modules are imported by package, e.g.
+`from drivers.axp2101 import AXP2101`, `from dsp.gate import Gate`; the hardware of the selected board is reached through
+`boards.get()` (constants such as `BOOT`) and `boards.load("audio")` (a module of that board).
 `/lib` is searched first (main.py and the tools make sure of it), so an old file in `/` can never shadow a library.
 
 ### Using the hardware layer in another project
 
-`drivers/` and `board/` are the reusable part. A new project is a new `main.py` (+ its own packages next to `app/`):
+`drivers/` and `boards/` are the reusable part. A new project is a new `main.py` (+ its own packages next to `app/`):
 
 ```python
-import board
-from board.audio import Audio          # microphone / speaker
-from board.display import Display      # AMOLED, dark until show()
-from drivers.axp2101 import AXP2101    # battery
+import boards
+board = boards.get("ws18_amoled")              # or leave it out: the "board" key of config.json
+Audio = boards.load("audio").Audio             # microphone / speaker
+Display = boards.load("display").Display       # AMOLED, dark until show()
+from drivers.axp2101 import AXP2101            # battery
 
 print(AXP2101(board.i2c()).read())     # (percent, external power, usb, battery present)
 ```

@@ -131,7 +131,7 @@ time.ticks_ms, time.sleep_ms = real, (lambda ms: None)
 
 # ---------------------------------------------------------------- the chooser
 print("-- the chooser")
-import board
+from boards import ws18_amoled as board
 from ui import boot as bootscr
 from ui import chooser
 from ui import screens as S

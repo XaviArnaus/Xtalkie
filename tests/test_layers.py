@@ -6,15 +6,15 @@ import re
 from common import ROOT, check, finish, patch_time
 
 patch_time()
-MODULES = ["version", "helpers.bootinfo", "ui.boot", "ui.menu", "ui.chooser", "dsp.clipper", "dsp.effects", "helpers.clips", "ui.playui", "app.play", "drivers.es8311", "drivers.axp2101", "drivers.tca9554", "drivers.sh8601", "drivers.pcf85063", "board.rtc", "helpers.clock",
-           "board", "board.audio", "board.display", "helpers.config", "helpers.log", "helpers.watchdog",
+MODULES = ["version", "helpers.bootinfo", "ui.boot", "ui.menu", "ui.chooser", "dsp.clipper", "dsp.effects", "helpers.clips", "ui.playui", "app.play", "drivers.es8311", "drivers.axp2101", "drivers.tca9554", "drivers.sh8601", "drivers.pcf85063", "boards.ws18_amoled.rtc", "helpers.clock",
+           "boards", "boards.ws18_amoled", "boards.ws18_amoled.audio", "boards.ws18_amoled.display", "helpers.config", "helpers.log", "helpers.watchdog",
            "net.proto", "net.link", "dsp.gate", "ui.gfx", "ui.screens", "ui.hud", "app.child", "app.parent"]
 for m in MODULES:
     importlib.import_module(m)
 check(True, "all %d library modules import" % len(MODULES))
 
 # each layer may only use layers below it
-LAYER = {"drivers": 0, "board": 1, "helpers": 1, "net": 1, "dsp": 1, "ui": 2, "app": 3}
+LAYER = {"drivers": 0, "boards": 1, "helpers": 1, "net": 1, "dsp": 1, "ui": 2, "app": 3}
 bad = []
 for dp, _, files in os.walk(os.path.join(ROOT, "lib")):
     for f in files:
@@ -22,11 +22,11 @@ for dp, _, files in os.walk(os.path.join(ROOT, "lib")):
             continue
         pkg = os.path.relpath(dp, os.path.join(ROOT, "lib")).split(os.sep)[0]
         src = open(os.path.join(dp, f)).read()
-        for imp in re.findall(r"^\s*(?:from|import)\s+(drivers|board|helpers|net|dsp|ui|app)\b", src, re.M):
+        for imp in re.findall(r"^\s*(?:from|import)\s+(drivers|boards|helpers|net|dsp|ui|app)\b", src, re.M):
             if imp != pkg and LAYER[imp] > LAYER[pkg]:
                 bad.append("%s/%s imports %s" % (pkg, f, imp))
 check(not bad, "layering rule holds %s" % (bad or ""))
-check(not any(re.search(r"^\s*(from|import)\s+(board|ui|app|net|helpers|dsp)\b", open(os.path.join(ROOT, "lib/drivers", f)).read(), re.M)
+check(not any(re.search(r"^\s*(from|import)\s+(boards|ui|app|net|helpers|dsp)\b", open(os.path.join(ROOT, "lib/drivers", f)).read(), re.M)
               for f in os.listdir(os.path.join(ROOT, "lib/drivers")) if f.endswith(".py")),
       "drivers/ import nothing of ours")
 

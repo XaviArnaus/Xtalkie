@@ -9,7 +9,7 @@
 #   TEST      live test: the child unit streams its microphone for test_s seconds, level bar + packet count
 import time
 
-import board
+import boards
 import version
 from drivers.axp2101 import AXP2101
 from ui import menu
@@ -68,7 +68,7 @@ class Hud:
         self._press_t = None
         self._test_draw_t = 0
         from machine import Pin
-        self.btn = Pin(board.BOOT, Pin.IN, Pin.PULL_UP)
+        self.btn = Pin(boards.get().BOOT, Pin.IN, Pin.PULL_UP)
         if shared is not None:
             self.display, self.gfx = shared
         else:
