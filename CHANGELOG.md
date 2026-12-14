@@ -3,6 +3,41 @@
 Bump `VERSION` in `lib/version.py` for every change that goes onto a board, and add a line here.
 `pc/deploy.py` adds the git commit to what the board reports (`+` = modified files), `pc/versions.py` lists the boards.
 
+## 0.12.0
+- A second board: the parent unit now runs on the Waveshare ESP32-S3-Touch-LCD-2.8B (`lib/boards/ws28b_lcd/`: 480x640 RGB
+  ST7701 panel through LVGL, GT911 touch, TCA9554 expander, PCF85063 clock chip, battery on an ADC pin). The AMOLED units stay
+  the production child and satellite units. The wire protocol is untouched: a 0.12.0 unit and a 0.11.x unit work together (the
+  status screen shows the version difference until both are updated). `deploy parent --board ws28b_lcd` copies only that board.
+- The parent has no sound on this board (`HAS_SOUND = False`): `SilentAudio` (all calls are no-ops), alerts and the no-link alarm are
+  screens only, the sound items are greyed out ("NO SOUND", "VOLUME -"), and a role that needs sound (child, loopback, play) is
+  refused at start-up. TEST LIVE and TEST ALARM stay available (they need only the child's microphone and the link).
+- Touch UI (`ui/lvgl_view.py`, `ui/lvgl_screens.py`, `ui/lvgl_fonts.py`): the same screens as the pixel set, drawn with LVGL; a touch
+  anywhere dismisses an alert, the menu is a list of big buttons. Only text sizes the firmware has a real font for are used (a scaled
+  font costs 25-55 ms per label, a real one about 3 ms). The HUD now works on intents (`ui/states.py`, `ui/intents.py`,
+  `ui/inputs.py`): buttons and touches both post intents, and `Hud.apply()` holds every transition. No change for the AMOLED units.
+- Live test: on the touch screen the bar is replaced by the loudest level so far as a number (yellow below the target, green above),
+  redrawn once a second. The target is the level at which the child would raise an alert: its room floor (from the heartbeat) plus
+  the threshold of its MIC level (`helpers/sensitivity.py`, shared by child and parent; the table is unchanged). The verdict has
+  three outcomes: AUDIO OK, TOO QUIET (packets arrived, peak under the target) and NO AUDIO (too few packets). The AMOLED keeps its bar.
+- Fixed: a parent with no speaker took one frame per 20 ms pass, so a slow screen overflowed its queue and the live test counted
+  too few packets ("NO AUDIO" with the bar moving). It now takes the frames as they arrive; `underruns` counts only with a speaker.
+- Packet loss on the 2.8B, measured (5-11 % overall, 13-20 frames at the start of every alert): lwIP's UDP receive queue held 6
+  packets, i.e. 30 ms of an alert's pre-roll burst, while a screen redraw takes about 100 ms. The firmware recipe sets it to 32
+  (`CONFIG_LWIP_UDP_RECVMBOX_SIZE`); afterwards 0 frames lost in a Live Test and about 8 alert streams. The parent's 10 s status line
+  now shows the longest pause of its loop (`loop<=`) and the WiFi signal (`Net.rssi()`).
+- Battery and clock per board: `boards.load("battery")` (the AXP2101 on the AMOLED; an ADC divider on the 2.8B, which at the
+  charger's float voltage with no battery reads "USB", percentage unknown) and a shared `helpers/clocksync.py` behind each board's
+  `rtc.py`. The 2.8B's clock chip has no backup battery here: its time is lost when ALL power is lost (`bin/xtalkie settime`).
+- Start-up on an LVGL board: the CPU clock is set before the screen starts (a change while the RGB panel scans shifted its picture;
+  the 2.8B runs at 240 MHz), the panel starts dark, and a software restart no longer leaves the screen blank (`clean_start()`).
+  The role chooser (BOOT held at start) and the crash-loop chooser draw with the pixel screens: on a touch screen they step aside
+  with a log line until a touch chooser exists.
+- Firmware (`firmware/`): `build-ws28b.sh` (fonts, UDP queue; the experimental IRAM option is off), `host-ws28b.sh`, and a README
+  with the measurements and one known limit: after a screen program the first mpremote / Thonny connection restarts the chip once
+  (the firmware's `RGBBus.deinit()` crashes); `bin/xtalkie run` and `pc/deploy.py` wait for the board and retry.
+- Tools: `bin/xtalkie run <tool> [--boot [--watch]]`, the LCD tools (`tools/lcd_*.py`, `touch_probe.py`, `boot_state.py`,
+  `font_check.py`); `battery_check.py` and `clock_probe.py` work on any board; `pc/settime.py` says when mpremote is missing.
+
 ## 0.11.1
 - `drivers/tca9554.py`: the pin numbering is documented (pins 0..7, the bit number; Waveshare's EXIO1..EXIO8 are pins 0..7) and a
   pin outside 0..7 now raises `ValueError` instead of silently doing nothing. The AMOLED board uses pins 1 and 2: no change for it.

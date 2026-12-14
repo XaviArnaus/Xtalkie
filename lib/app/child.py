@@ -14,11 +14,10 @@ from dsp.gate import Gate
 import version
 from helpers import bootinfo, clock, config, log, patterns, watchdog
 from helpers.nightclips import NightClips
+from helpers.sensitivity import SENS      # sensitivity level -> (activity threshold above the room floor in dB, limit for sharp sounds in dB)
 from net import proto
 from ui.hud import NullHud, volume_actions
 
-# sensitivity level -> (activity threshold above the room floor in dB, limit for sharp sounds such as claps in dB)
-SENS = {1: (20.0, 55.0), 2: (15.0, 48.0), 3: (12.0, 42.0), 4: (10.0, 38.0), 5: (8.0, 34.0)}
 
 RING = 80                 # 1.6 s of pre-roll history
 SKIP = 25                 # frames ignored after the mic stream starts (digital silence)

@@ -290,6 +290,69 @@ cmd_clip_probe() {
   "$PY" -m mpremote connect "$PORT" run "$ROOT/tools/clip_probe.py"
 }
 
+cmd_run() {
+  CURRENT_CMD=run
+  local tool="" boot=0 watch=0
+  PORT_ARG=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help) help_for run; return 0 ;;
+      -p|--port) need_value "$1" "${2:-}"; PORT_ARG="$2"; shift ;;
+      --boot) boot=1 ;;
+      --watch) watch=1 ;;
+      *) if is_port_arg "$1"; then PORT_ARG="$1"
+         elif [ -z "$tool" ]; then tool="$1"
+         else die "run: unknown argument $1"; fi ;;
+    esac
+    shift
+  done
+  local names; names="$(cd "$ROOT/tools" && ls ./*.py 2>/dev/null | sed 's#^\./##; s#\.py$##' | tr '\n' ' ')"
+  [ -n "$tool" ] || die "run: which tool? $0 run <tool> [port] [--boot]. Tools: $names"
+  tool="${tool##*/}"; tool="${tool%.py}"
+  local file="$ROOT/tools/$tool.py"
+  [ -f "$file" ] || die "run: there is no tools/$tool.py. Tools: $names"
+  need_mpremote; resolve_port "$PORT_ARG"
+  if [ $boot = 1 ]; then
+    local ok=0 try
+    for try in 1 2 3; do
+      if "$PY" -m mpremote connect "$PORT" fs cp "$file" :main.py; then ok=1; break; fi
+      if [ $try -lt 3 ]; then
+        warn "could not reach the board's prompt (a program running LVGL can swallow the Ctrl-C): trying again ($try of 3)"
+        sleep 2
+      fi
+    done
+    [ $ok = 1 ] || die "could not copy the tool to the board. Press the RESET button and try again."
+    note "tools/$tool.py is now the board's main.py and runs at every start. A deploy puts the real main.py back."
+    note "Only the tool was copied: if you changed files in lib/, run '$0 deploy ...' first. A tool that crashes the chip at start (not a Python error) makes the board restart in a loop until a deploy."
+    "$PY" -m mpremote connect "$PORT" reset
+    if [ $watch = 1 ]; then
+      note "watching the board's output (Ctrl-C stops watching; the board keeps running)"
+      "$PY" "$ROOT/pc/watch.py" "$PORT"
+    else
+      echo "restarted: the tool runs from a cold start. Follow its output with: $0 watch   (or add --watch next time)"
+    fi
+  else
+    [ $watch = 1 ] && warn "--watch only matters with --boot: without it the output is shown here anyway."
+    note "mpremote soft-reboots the board before it runs the tool, so this is not a cold start: use --boot for that."
+    note "Only the tool is sent, not lib/: if you changed library files, run '$0 deploy ...' first."
+    local errf="/tmp/xtalkie-run-err.$$" rc=0
+    for try in 1 2; do
+      "$PY" -m mpremote connect "$PORT" run "$file" 2> "$errf" && rc=0 || rc=$?
+      if [ $rc -ne 0 ] && [ $try = 1 ] && grep -q "Device not configured" "$errf"; then
+        # the chip restarted while the tool ran. After a screen program a soft reboot crashes it once (the screen's C state outlives
+        # MicroPython's memory); a tool that really kills the chip kills it twice, and the second time is shown in full
+        warn "the board restarted while the tool ran (what a soft reboot does after a screen program): waiting for it, then running the tool once more"
+        sleep 6
+        continue
+      fi
+      cat "$errf" >&2
+      break
+    done
+    rm -f "$errf"
+    return $rc
+  fi
+}
+
 cmd_clips() {
   CURRENT_CMD=clips
   local dest="" clear=0 list=0
@@ -565,6 +628,7 @@ Commands:
   arm [port]              Switch the watchdog on again and restart the board in night mode.
   clock-probe [port]      Show what clocks the board has (I2C scan, clock chip, ESP32 clock).
   clip-probe [port]       Measure whether the board can write clips to flash while it listens (about 40 s).
+  run <tool> [port]       Run a script of tools/ on the board (--boot: as the board's main.py, from a cold start; --watch: then watch).
   clips [port]            Copy the night clips (/night) from the board to night_clips/<date>/. --list counts them, --clear deletes them.
   patterns [port]         Print the snore patterns the child has learned (-o FILE to save, --clear to forget them).
   events [port]           Print the board's events.csv (-o FILE to save it, --old for events.old.csv).
@@ -632,7 +696,7 @@ Shows the board's serial output and keeps going when the board restarts (the por
 The first lines after a restart can be missing: the port takes about a second to come back. events.csv has them all.
 EOF
     ;;
-    reset) echo "Usage: $0 reset [port]    Restarts the board (a hard reset, not marked as done by a person)." ;;
+    reset) echo "Usage: $0 reset [port]    Restarts the board (needs the board's prompt; a board that does not give it needs its RESET button)." ;;
     settime) cat <<EOF
 Usage: $0 settime [port]
 Sets the board's clock chip and its ESP32 clock to this computer's local time, and prints what the board answers.
@@ -641,6 +705,18 @@ EOF
     ;;
     clock-probe|clock_probe) echo "Usage: $0 clock-probe [port]    Runs tools/clock_probe.py on the board: I2C devices, the clock chip, the ESP32 clock." ;;
     clip-probe) echo "Usage: $0 clip-probe [port]    Runs tools/clip_probe.py: free memory, flash write times, and the longest microphone gap while writing." ;;
+    run) cat <<EOF
+Usage: $0 run <tool> [port] [--boot [--watch]]
+Runs tools/<tool>.py on the board (without Thonny): the script is sent over and its output is shown here; Ctrl-C stops it.
+mpremote soft-reboots the board first, so the tool does not start from a cold start. --boot: copies the tool to the board as
+its main.py and restarts the board, so it runs exactly as the real program would. It stays the board's main.py until the next
+deploy. Only the tool is copied, not lib/: deploy first when you changed library files. A tool that crashes the chip at start
+(not a Python error) makes the board restart in a loop until the next deploy. --watch (with --boot): starts "$0 watch" right
+after the restart, so no output is missed; Ctrl-C stops watching and the board keeps running. A program running LVGL can swallow
+mpremote's Ctrl-C, so the copy is tried up to 3 times; if it still fails, press the board's RESET button and run it again.
+Examples: $0 run lcd_color_test    $0 run lcd_touch_test --boot --watch
+EOF
+    ;;
     clips) cat <<EOF
 Usage: $0 clips [port] [--list] [-o DIR] [--clear]
 --list only says how many clips there are (events, windows, size, oldest and newest); it changes nothing and does not
@@ -678,7 +754,7 @@ Stops the program on the board and switches its watchdog off (like clips): run "
 EOF
     ;;
     test) echo "Usage: $0 test    Runs python tests/run_all.py: every host-side test, no board needed (about 2 minutes)." ;;
-    *) die "no help for '$1'. Commands: install ports deploy watch reset settime disarm arm clock-probe clip-probe clips backup patterns events versions test" ;;
+    *) die "no help for '$1'. Commands: install ports deploy watch reset settime disarm arm clock-probe clip-probe run clips backup patterns events versions test" ;;
   esac
 }
 
@@ -698,6 +774,7 @@ case "$cmd" in
   arm) cmd_arm "$@" ;;
   clock-probe|clock_probe) cmd_clock_probe "$@" ;;
   clip-probe|clip_probe) cmd_clip_probe "$@" ;;
+  run) cmd_run "$@" ;;
   clips) cmd_clips "$@" ;;
   backup) cmd_backup "$@" ;;
   watch) cmd_watch "$@" ;;

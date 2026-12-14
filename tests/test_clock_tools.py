@@ -26,6 +26,8 @@ compile(code, "<board>", "exec")
 check(True, "the code sent to the board is valid Python")
 check(st.parse_answer("noise\nXT-CHIP set\nXT-TIME 2026-11-27 07:35:13\n") == ("2026-11-27 07:35:13", "set"), "the board's answer is read back")
 check(st.parse_answer("Traceback ...") == (None, None), "no answer is reported as None")
+check(st.missing_mpremote("/usr/bin/python3: No module named mpremote\n") and not st.missing_mpremote("could not enter raw repl") and not st.missing_mpremote(None),
+      "a Python without mpremote is recognised, so the message does not blame the board")
 p = subprocess.run([sys.executable, os.path.join(ROOT, "pc", "settime.py"), "COM5", "--dry-run"], capture_output=True, text=True)
 check(p.returncode == 0 and "t = (%d," % datetime.datetime.now().year in p.stdout,
       "settime --dry-run shows what it would send and sends nothing")

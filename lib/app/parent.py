@@ -52,6 +52,8 @@ def run(cfg, audio, net, hud=None):
     test_seen = False
     stream_test = False
     t_start = now
+    prev_loop = now                  # for the longest pause between two passes of the loop (a screen redraw blocks it)
+    gap_max = 0
 
     def _act_test(seconds):
         nonlocal cseq
@@ -80,7 +82,9 @@ def run(cfg, audio, net, hud=None):
 
     hud.set_actions(test_live=_act_test, clips_step=_clips_step, get_clips=lambda: clips_known, alarm_preview=lambda: None if hud.sound_muted() else audio.beep(),
                     unmute_beep=lambda: audio.beep(n=1),
-                    sens_step=_sens_step, get_sens=lambda: sens_known, **volume_actions(audio))
+                    sens_step=_sens_step, get_sens=lambda: sens_known,
+                    get_floor=lambda: None if child_state is None else child_state[1],      # the child's room floor (dB), for the live test's target
+                    **volume_actions(audio))
 
     audio.close()
     print("[parent] waiting for the child")
@@ -88,6 +92,10 @@ def run(cfg, audio, net, hud=None):
         while True:
             watchdog.feed()
             now = time.ticks_ms()
+            gap = time.ticks_diff(now, prev_loop)
+            prev_loop = now
+            if gap > gap_max:
+                gap_max = gap
             hud.tick(now)
             bootinfo.stable_check(now)             # after a minute of running, a crash loop is over
             net.ensure(link_up)
@@ -203,7 +211,9 @@ def run(cfg, audio, net, hud=None):
                     if speaker:
                         audio.write_payload(frame_payload, gain)
                     else:
-                        time.sleep_ms(20)                # no speaker: keep the real-time pace
+                        time.sleep_ms(1)                 # no speaker: nothing to keep in step with. Take the frames as they come, so a slow
+                                                         # screen (an LVGL redraw takes 100+ ms) cannot make the queue overflow and the live
+                                                         # test count too few of them
                     played += 1
                 elif end_flag or time.ticks_diff(now, last_audio_rx) > UNDERRUN_STOP_MS:
                     if speaker:
@@ -227,9 +237,9 @@ def run(cfg, audio, net, hud=None):
                 else:
                     if speaker:
                         audio.write_silence()           # waiting for the next packet
+                        underruns += 1                  # (only a speaker can run dry)
                     else:
                         time.sleep_ms(5)
-                    underruns += 1
                 continue
 
             # ---- idle: link supervision ----
@@ -258,8 +268,11 @@ def run(cfg, audio, net, hud=None):
                 last_status = now
                 ms = "-" if child_state is None else ("gate %s, floor %.1f" % (
                     "OPEN" if child_state[0] else "closed", child_state[1]))
-                print("[parent] %4ds link=%s child: %s  played=%d lost=%d" % (
-                    time.ticks_diff(now, t_start) // 1000, "up" if link_up else "DOWN", ms, played, lost))
+                rs = net.rssi() if hasattr(net, "rssi") else None
+                print("[parent] %4ds link=%s child: %s  played=%d lost=%d  loop<=%d ms%s" % (
+                    time.ticks_diff(now, t_start) // 1000, "up" if link_up else "DOWN", ms, played, lost, gap_max,
+                    "" if rs is None else ", wifi %d dBm" % rs))
+                gap_max = 0
 
             time.sleep_ms(5)
     finally:

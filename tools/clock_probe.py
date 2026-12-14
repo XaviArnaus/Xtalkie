@@ -26,8 +26,9 @@ import time
 
 import boards
 
-KNOWN = {0x18: "ES8311 audio codec", 0x20: "TCA9554 I/O expander", 0x34: "AXP2101 power chip", 0x38: "FT3168 touch",
-         0x51: "PCF85063 clock chip", 0x6B: "QMI8658 motion sensor", 0x6A: "QMI8658 motion sensor (alt)"}
+KNOWN = {0x14: "GT911 touch (2.8B, after a power-up)", 0x18: "ES8311 audio codec", 0x20: "TCA9554 I/O expander", 0x34: "AXP2101 power chip",
+         0x38: "FT3168 touch", 0x51: "PCF85063 clock chip", 0x5D: "GT911 touch (2.8B, after our reset sequence)",
+         0x6B: "QMI8658 motion sensor", 0x6A: "QMI8658 motion sensor (alt)"}
 PCF = 0x51
 
 

@@ -34,6 +34,16 @@ def _warn_legacy():
         pass
 
 
+def _set_cpu(cfg, board):
+    """The CPU clock: the board's own CPU_MHZ if it has one, else cpu_mhz of the config."""
+    try:
+        import machine
+        machine.freq(int(getattr(board, "CPU_MHZ", cfg["cpu_mhz"])) * 1000000)
+        print("[cpu] %d MHz" % (machine.freq() // 1000000))
+    except Exception as e:
+        print("[cpu] frequency not changed:", e)
+
+
 def _ready(boot, audio, cfg, info):
     """Last start-up step; one short beep when a person switched the unit on (and the screen is lit)."""
     boot.step("READY")
@@ -60,7 +70,8 @@ def _finish_boot(boot, audio, cfg, info, role, shared):
     started yet, so the chooser is reachable whatever the role's code does. Returns True if it waited."""
     u = cfg["ui"]
     hold_s, window_s = u["chooser_hold_s"], u["chooser_window_s"]
-    can = bool(boot.shown and window_s and shared[0] is not None)
+    # the chooser draws with the pixel screens and reads the BOOT button: a view with its own screens (LVGL, touch) has none yet
+    can = bool(boot.shown and window_s and shared[0] is not None and not hasattr(shared[1], "screens"))
     if can:
         boot.hint = "HOLD BUTTON %d S: CHOOSE ROLE" % hold_s
     _ready(boot, audio, cfg, info)
@@ -86,15 +97,23 @@ def main():
     role = cfg["role"]
     import version
     print("xtalkie %s: role '%s'" % (version.full(), role))
+    import boards
+    board = boards.get(cfg["board"])                      # the hardware of this unit (lib/boards/<name>/)
+    clean = getattr(board, "clean_start", None)           # a board may need a chip-level restart after a software one: it must
+    if clean is not None:                                # come first, whatever the role (idle too), and BEFORE bootinfo.begin():
+        clean()                                          # a restart is not a crash
     if role == "idle":
         print("idle: nothing started (use this role to run the tools on a clean board)")
+        return
+    has_sound = getattr(board, "HAS_SOUND", True)         # a board without a speaker and a microphone: only the parent unit, as a visual monitor
+    if not has_sound and role != "parent":
+        print("[main] this board has no sound (no speaker, no microphone): the role '%s' needs it. Only the parent unit runs here:"
+              " deploy it with  bin/xtalkie deploy parent --board %s" % (role, boards.name()))
         return
     _warn_legacy()
 
     from helpers import bootinfo
     from ui import boot as bootscr
-    import boards
-    board = boards.get(cfg["board"])                      # the hardware of this unit (lib/boards/<name>/)
     u = cfg["ui"]
     info = bootinfo.begin()
     show = bootscr.should_show(u["boot_screen"], role, info["manual"])
@@ -113,6 +132,9 @@ def main():
             clock.stamp() if clock.valid() else "not set: run pc/settime.py", src, was))
     except Exception as e:
         print("[clock] not available:", e)
+    lvgl = getattr(board, "UI", "pixel") == "lvgl"
+    if lvgl:
+        _set_cpu(cfg, board)                             # BEFORE the screen starts: a clock change while the RGB panel scans shifts its picture
     shared = bootscr.open_screen(cfg, i2c)               # the ONE panel object, handed on to the HUD / play screen
     boot = bootscr.Boot(shared[0], shared[1], role, version.full(), show, u["brightness"])
     boot.step("CONFIG")
@@ -123,25 +145,30 @@ def main():
             print("[boot] %d crashes in a row: child unit stays dark (power-cycle it to get the start-up screen)" % info["crashes"])
         else:
             # a crash loop: do not start the same role once more without asking (the chooser needs no role code)
-            print("[boot] %d crashes in a row: role chooser instead of the same role" % info["crashes"])
-            from ui import chooser
-            chooser.choose(shared[0], shared[1], u["brightness"], role, "crash", u["chooser_timeout_s"])
-            _after_chooser(boot, shared)
+            if hasattr(shared[1], "screens"):
+                print("[boot] %d crashes in a row: this screen has no role chooser yet; starting the same role" % info["crashes"])
+            else:
+                print("[boot] %d crashes in a row: role chooser instead of the same role" % info["crashes"])
+                from ui import chooser
+                chooser.choose(shared[0], shared[1], u["brightness"], role, "crash", u["chooser_timeout_s"])
+                _after_chooser(boot, shared)
 
-    try:
-        import machine
-        machine.freq(int(cfg["cpu_mhz"]) * 1000000)
-        print("[cpu] %d MHz" % (machine.freq() // 1000000))
-    except Exception as e:
-        print("[cpu] frequency not changed:", e)
+    if not lvgl:
+        _set_cpu(cfg, board)
 
-    Audio = boards.load("audio").Audio
-    a = cfg["audio"]
-    level = config.state_load().get("volume_level", a["volume_level"])
-    audio = Audio(mic_gain=a["mic_gain"], volume=a["volume"], playback_gain=a["playback_gain"],
-                  agc=a["agc"], agc_max_gain=a["agc_max_gain"], level=level)
-    audio.start()
-    boot.step("AUDIO")
+    if has_sound:
+        Audio = boards.load("audio").Audio
+        a = cfg["audio"]
+        level = config.state_load().get("volume_level", a["volume_level"])
+        audio = Audio(mic_gain=a["mic_gain"], volume=a["volume"], playback_gain=a["playback_gain"],
+                      agc=a["agc"], agc_max_gain=a["agc_max_gain"], level=level)
+        audio.start()
+        boot.step("AUDIO")
+    else:
+        from helpers.silentaudio import SilentAudio          # the same calls, no sound: the alerts are screens only
+        audio = SilentAudio()
+        boot.step("AUDIO", "-")                              # "not used": gray on the start-up screen
+        print("[audio] this board has no sound: visual alerts only")
 
     from helpers import log
     log.enabled = cfg["log"]

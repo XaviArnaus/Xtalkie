@@ -35,7 +35,8 @@ check(o[-1] == "done: the screen is dark again", "tools/ui_demo.py shows every s
 o = run(os.path.join(TOOLS, "screen_probe.py"))
 check(sum(1 for l in o if l.startswith(">>>")) == 8, "tools/screen_probe.py runs its 8 stages")
 o = run(os.path.join(TOOLS, "battery_check.py"))
-check(len(o) == 20 and "reg00=" in o[0], "tools/battery_check.py prints 20 readings")
+check(len(o) == 21 and o[0] == "board: ws18_amoled" and all("reg00=" in l for l in o[1:]),
+      "tools/battery_check.py names the board, then prints 20 readings of its power chip (%d lines)" % len(o))
 o = run(os.path.join(TOOLS, "disk.py"), lambda s: s.replace('walk("/")', "walk(%r)" % os.path.join(ROOT, "lib", "drivers")))
 check(any("es8311.py" in l for l in o) and o[0].startswith("flash:"), "tools/disk.py lists free space and files")
 
@@ -77,6 +78,20 @@ open(idle, "w").write('{"role": "idle"}')
 src = open(os.path.join(ROOT, "main.py")).read()
 o = run(os.path.join(ROOT, "main.py"), lambda s: s.replace("config.load()", "config.load(%r)" % idle))
 check(any("role 'idle'" in l for l in o) and any("nothing started" in l for l in o), "main.py with role idle starts nothing")
+
+# a board without sound (no speaker, no microphone) runs the parent role only: the others say so and start nothing
+import boards as _boards
+_board = _boards.get()
+_board.HAS_SOUND = False
+try:
+    for _role in ("child", "loopback", "play"):
+        _cfgf = os.path.join(tmp, "nosound_%s.json" % _role)
+        open(_cfgf, "w").write('{"role": "%s"}' % _role)
+        o = run(os.path.join(ROOT, "main.py"), lambda s, f=_cfgf: s.replace("config.load()", "config.load(%r)" % f))
+        check(any("has no sound" in l and "'%s'" % _role in l for l in o) and not any(l.startswith("[boot]") for l in o),
+              "main.py on a board without sound: the %s role says it cannot run here and starts nothing" % _role)
+finally:
+    del _board.HAS_SOUND
 g = {"__name__": "x"}
 exec(compile(src.replace('os.listdir("/")', "os.listdir(%r)" % root).split("try:\n    main()")[0], "main", "exec"), g)
 open(os.path.join(root, "net.py"), "w").write("x")
@@ -86,6 +101,47 @@ builtins.print = lambda *a, **k: out.append(" ".join(map(str, a)))
 g["_warn_legacy"]()
 builtins.print = real
 check(any("net.py" in l for l in out), "main.py warns about old flat-layout files")
+
+# the role chooser is a pixel-screen feature (it draws with ui/screens.py and reads BOOT): a view with its own screens (LVGL) skips it
+class _Boot:
+    shown, hint = True, None
+
+    def step(self, name, status="OK"):
+        pass
+
+    def redraw(self):
+        pass
+
+
+class _TouchView:
+    screens = object()
+
+
+_cfg_ui = {"ui": {"chooser_hold_s": 2, "chooser_window_s": 3, "boot_beep": False}}
+_boot = _Boot()
+check(g["_finish_boot"](_boot, None, _cfg_ui, {"manual": False}, "parent", (object(), _TouchView())) is False and _boot.hint is None,
+      "main.py: on a screen with its own screens (LVGL) the start-up waits for no role chooser and offers none")
+
+# the CPU clock: a board's own CPU_MHZ (the 2.8B draws its screen with the CPU and is on mains power) wins over the config's cpu_mhz
+import machine as _machine
+
+
+class _FastBoard:
+    CPU_MHZ = 240
+
+
+class _PlainBoard:
+    pass
+
+
+g["_set_cpu"]({"cpu_mhz": 160}, _FastBoard())
+check(_machine.freq() == 240000000, "main.py: a board that has its own CPU_MHZ runs at it (%d)" % _machine.freq())
+g["_set_cpu"]({"cpu_mhz": 160}, _PlainBoard())
+check(_machine.freq() == 160000000, "main.py: any other board uses cpu_mhz of the config (%d)" % _machine.freq())
+src_main = open(os.path.join(ROOT, "main.py")).read()
+check(src_main.index("BEFORE the screen starts") < src_main.index("bootscr.open_screen(cfg, i2c)")
+      < src_main.index("if not lvgl:\n        _set_cpu(cfg, board)"),
+      "main.py sets the clock BEFORE the screen starts on an LVGL board (a change while the panel scans shifts the picture), and after it on the others")
 check(sys.path[0] == "/lib" or "/lib" in sys.path[:3], "/lib comes first in the module search path")
 
 # main.py starts the play role
@@ -102,10 +158,13 @@ finally:
 check(called == ["play"], "main.py with role play starts the play mode (before the monitor's screen is set up)")
 
 # deploy dry run
+from helpers import config as _config0
 files = []
 for d in ("lib", "tools"):
     for dp, dn, fn in os.walk(os.path.join(ROOT, d)):
         dn[:] = [x for x in dn if x != "__pycache__"]
+        if os.path.relpath(dp, ROOT).replace(os.sep, "/") == "lib/boards":
+            dn[:] = [x for x in dn if x == _config0.DEFAULTS["board"]]      # only the unit's board goes onto it
         files += [f for f in fn if not f.endswith(".pyc")]
 expected = len(files) + 2 + 1                       # + main.py, README.md, config.json (+ the build stamp, below)
 p = subprocess.run([sys.executable, os.path.join(ROOT, "pc", "deploy.py"), "COM5", "parent", "--ssid", "x", "--password", "y" * 8,
@@ -131,6 +190,16 @@ check('"nightclips": {"enabled": true}' in pc_.stdout, "deploy.py child --clips 
 cfgline = lambda p: [l for l in p.stdout.splitlines() if l.startswith("config.json")][0]
 check("nightclips" not in cfgline(pn_), "without --clips nothing is written: night clips stay off")
 check("nightclips" not in cfgline(pp_) and "only applies to the child" in pp_.stdout, "--clips on the parent is ignored with a warning")
+
+# the board option: only that board's code goes onto the unit, and a non-default name is written to config.json
+pb = dry("parent", "--board", "ws28b_lcd")
+check(pb.returncode == 0 and ":lib/boards/ws28b_lcd/display.py" in pb.stdout and "ws18_amoled/audio.py" not in pb.stdout,
+      "deploy.py --board ws28b_lcd copies that board and not the AMOLED one")
+check('"board": "ws28b_lcd"' in cfgline(pb) and '"board"' not in cfgline(pn_),
+      "a non-default board is written to config.json; the default needs no entry")
+check("ws28b_lcd/display.py" not in pn_.stdout, "without --board the other boards' code stays off the unit")
+bad = dry("parent", "--board", "nope")
+check(bad.returncode != 0 and "unknown board" in bad.stderr, "deploy.py --board with an unknown name stops and lists the boards")
 import helpers.config as _cfg
 check(_cfg.DEFAULTS["nightclips"]["enabled"] is False, "night clips are off by default in the config")
 shutil.rmtree(tmp, ignore_errors=True)

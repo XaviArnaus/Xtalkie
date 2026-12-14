@@ -7,15 +7,21 @@
 #   LINKLOST  (parent unit) no signal from the child unit: flashing cross; BOOT acknowledges: the beeps stop until the link changes
 #   MENU      BOOT long press (parent unit): TEST LIVE / TEST ALARM / EXIT; tap = next, hold = select
 #   TEST      live test: the child unit streams its microphone for test_s seconds, level bar + packet count
+#
+# What a person wants arrives as INTENTS (ui/intents.py): apply() holds every transition, and the input devices turn their
+# own gestures into intents (ui/inputs.py: the BOOT button; a touch screen posts its events in gfx.events). _on_button()
+# stays as the way to say "the button was tapped / held".
 import time
 
 import boards
 import version
-from drivers.axp2101 import AXP2101
+from helpers.sensitivity import threshold_db
+from ui import inputs
+from ui import intents as I
 from ui import menu
+from ui.states import OFF, STATUS, ALARM, LINKLOST, MENU, TEST, PREVIEW, BOOT, ROLE, NOTE
 
-OFF, STATUS, ALARM, LINKLOST, MENU, TEST, PREVIEW, BOOT, ROLE, NOTE = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
-MUTE_TAPS = 3                                     # this many quick BOOT taps on the parent unit switch its sound off / on
+MUTE_TAPS = inputs.MUTE_TAPS                      # this many quick BOOT taps on the parent unit switch its sound off / on
 NOTE_MS = 3000
 MENU_ITEMS = ("TEST LIVE", "TEST ALARM", "VOLUME", "MIC", "CLIPS", "ROLE", "EXIT")
 LONG_MS = menu.LONG_MS
@@ -31,7 +37,8 @@ class Hud:
         self.u = u
         self.role = role
         self.is_parent = role != "child"            # loopback behaves like the parent unit
-        self.bat = AXP2101(i2c)
+        self.has_sound = bool(getattr(boards.get(), "HAS_SOUND", True))     # a board without a speaker: a visual monitor, see sound_muted()
+        self.bat = boards.load("battery").Battery(i2c)      # this board's battery: a power chip, or an analog input
         self._binfo = None
         self._btime = 0
         self.display = None
@@ -51,8 +58,7 @@ class Hud:
         self._dismissed = False
         self._hold_until = 0
         self.sound_off = False                       # parent unit: voice and beeps switched off by 3 quick taps (remembered)
-        self._tap_n = 0
-        self._tap_t = 0
+        self.gestures = inputs.ButtonGestures(u["mute_gap_ms"])    # what a BOOT tap / hold means on the screen that is up
         self._note = None                            # (title, detail, colour) of the NOTE screen
         if self.is_parent:
             try:
@@ -65,10 +71,9 @@ class Hud:
         self.switch = None                           # the role switch in progress (ui/menu.py RoleSwitch)
         self.test = None
         self.actions = {}
-        self._press_t = None
         self._test_draw_t = 0
-        from machine import Pin
-        self.btn = Pin(boards.get().BOOT, Pin.IN, Pin.PULL_UP)
+        self.pad = menu.Button()                     # the BOOT button: tap / hold (read here, interpreted by self.gestures)
+        self.btn = self.pad.pin                      # its pin: silence_requested() reads it between the beeps
         if shared is not None:
             self.display, self.gfx = shared
         else:
@@ -87,6 +92,20 @@ class Hud:
 
     def set_actions(self, **kw):
         self.actions.update(kw)
+
+    def test_threshold(self):
+        """The level (dB) a sound must reach for the child unit to raise an alert: its room floor plus the activity threshold of its
+        sensitivity setting (the parent's MIC item). What the live test compares the loudest frame with. None when not known (yet)."""
+        try:
+            fl, gs = self.actions.get("get_floor"), self.actions.get("get_sens")
+            return threshold_db(fl() if fl else None, gs() if gs else None)
+        except Exception:
+            return None
+
+    def _test_every_ms(self):
+        """How often the live test screen is redrawn: on a touch screen a redraw takes 100+ ms of the program's time, so once a second
+        (the number it shows changes slowly); the pixel screens redraw in a few ms and keep their bar moving."""
+        return 1000 if getattr(self.gfx, "screens", None) is not None else 250
 
     def _fail(self, e):
         print("[ui] error, screen disabled:", e)
@@ -108,12 +127,28 @@ class Hud:
             return None, False
 
     def muted(self, now):
-        """No beeps for the no-link alarm: it was acknowledged (until the link changes) or the sound is switched off."""
-        return self.acked or self.sound_off
+        """No beeps for the no-link alarm: it was acknowledged (until the link changes) or the sound is off (by hand, or no sound at all)."""
+        return self.acked or self.sound_muted()
 
     def sound_muted(self):
-        """The parent unit's sound (voice and beeps) is switched off by the person (3 quick taps)."""
-        return self.sound_off
+        """The unit makes no sound: a person switched it off (3 quick taps), or the board has no speaker at all. The alerts are then
+        screens only: the parent's "bell only" path, which is the same code in both cases."""
+        return self.sound_off or not self.has_sound
+
+    def _disabled_items(self):
+        """Menu items that do nothing on this unit: the sound's own controls (VOLUME) when there is no sound. TEST ALARM stays (the bell
+        screen is still previewed) and so does TEST LIVE (it tests the child's microphone and the link: the level bar needs no speaker)."""
+        return () if self.has_sound else ("VOLUME",)
+
+    def _next_enabled(self, idx):
+        off = self._disabled_items()
+        n = len(MENU_ITEMS)
+        j = (idx + 1) % n
+        for _ in range(n):
+            if MENU_ITEMS[j] not in off:
+                return j
+            j = (j + 1) % n
+        return idx
 
     def alert_dismissed(self):
         """A person pressed BOOT on the bell screen of the alert that is still playing: stop its voice."""
@@ -137,15 +172,19 @@ class Hud:
             if fn:
                 fn()                                 # one beep: the speaker works again
 
-    @staticmethod
-    def _amber():
-        from ui import screens as S
-        return S.AMBER
+    def _screens(self):
+        """The module that draws the screens: the view that opened the panel may bring its own (gfx.screens); the pixel
+        Gfx of the AMOLED boards has none, and ui/screens.py draws."""
+        s = getattr(self.gfx, "screens", None)
+        if s is None:
+            from ui import screens as s
+        return s
 
-    @staticmethod
-    def _green():
-        from ui import screens as S
-        return S.GREEN
+    def _amber(self):
+        return self._screens().AMBER
+
+    def _green(self):
+        return self._screens().GREEN
 
     def silence_requested(self):
         """Called by the parent's beep loop between tones: BOOT held down while the link is down = acknowledge now,
@@ -231,6 +270,8 @@ class Hud:
         if t is not None and t["result"] is None:
             t["pkts"] += 1
             t["level"] = max(level_db, t["level"] - 2)
+            if level_db > t.get("peak", -99.0):
+                t["peak"] = level_db                 # the loudest frame so far: it stays on the screen
 
     def on_test_end(self):
         if self.test is not None:
@@ -249,16 +290,22 @@ class Hud:
         """Draw a screen (the panel is still dark if it was off), then show it at this brightness."""
         t0 = time.ticks_ms()
         draw(self.gfx)
+        sync = getattr(self.gfx, "refresh", None)
+        if sync is not None:
+            sync()                                   # an LVGL view draws now, before the backlight shows it
         self.display.show(brightness)
         self.last_draw_ms = time.ticks_diff(time.ticks_ms(), t0)
 
     def _draw(self, now):
         if self.display is None:
             return
-        from ui import screens as S
+        S = self._screens()
         u = self.u
         s = self.state
         if s == OFF:
+            dark = getattr(self.gfx, "dark", None)
+            if dark is not None:
+                dark()                               # an LVGL view puts up a blank screen that only wakes the unit when touched
             self.display.hide()
         elif s == STATUS:
             me = self.battery_info(now)
@@ -269,7 +316,8 @@ class Hud:
             restart = self.peer_restart if self.is_parent else None
             note = None if self.is_parent else self.boot_note
             off = self.sound_off and self.is_parent
-            self._present(lambda g: S.draw_status(g, title, self.link_ok, me, self.peer, other, hint, ver, warn, restart, note, off),
+            snd = self.has_sound
+            self._present(lambda g: S.draw_status(g, title, self.link_ok, me, self.peer, other, hint, ver, warn, restart, note, off, snd),
                           u["brightness"])
         elif s == NOTE:
             t, d, c = self._note or ("", "", None)
@@ -287,18 +335,21 @@ class Hud:
             gc = self.actions.get("get_clips")
             labels = []
             for n in MENU_ITEMS:
-                if n == "VOLUME" and gl:
+                if n == "VOLUME" and not self.has_sound:
+                    n = "VOLUME -"
+                elif n == "VOLUME" and gl:
                     n = "VOLUME %d" % gl()
                 elif n == "MIC" and gs:
                     n = "MIC %d" % gs()
                 elif n == "CLIPS" and gc:
                     n = "CLIPS " + {0: "OFF", 1: "ON", 2: "STOP"}.get(gc(), "?")
                 labels.append(n)
-            self._present(lambda g: S.draw_menu(g, labels, idx), u["brightness"])
+            off = [i for i, n in enumerate(MENU_ITEMS) if n in self._disabled_items()]
+            self._present(lambda g: S.draw_menu(g, labels, idx, "MENU", off), u["brightness"])
         elif s == TEST:
-            t = self.test or {"deadline": now, "pkts": 0, "level": -99.0, "result": None}
+            t = self.test or {"deadline": now, "pkts": 0, "level": -99.0, "result": None, "peak": -99.0, "thr": None}
             rem = max(0, time.ticks_diff(t["deadline"], now) // 1000)
-            self._present(lambda g: S.draw_test(g, rem, t["pkts"], t["level"], t["result"]), u["brightness"])
+            self._present(lambda g: S.draw_test(g, rem, t["pkts"], t["level"], t["result"], t.get("peak", -99.0), t.get("thr")), u["brightness"])
         elif s == ROLE:
             sw = self.switch
             if sw.state == "pick":
@@ -313,69 +364,114 @@ class Hud:
                 err = sw.error
                 self._present(lambda g: S.draw_message(g, "NOT SAVED", err, S.AMBER), u["brightness"])
 
-    def _button(self, now):
-        down = self.btn.value() == 0
-        if down and self._press_t is None:
-            self._press_t = now
-        elif not down and self._press_t is not None:
-            held = time.ticks_diff(now, self._press_t)
-            self._press_t = None
-            if held >= LONG_MS:
-                return "long"
-            if held >= 40:
-                return "short"
-        return None
-
+    # ------------------------------------------------------------ input: gestures -> intents -> transitions
     def _on_button(self, ev, now):
-        s = self.state
-        u = self.u
+        """The BOOT button was tapped ("short") or held ("long"). What that means depends on the screen that is up:
+        ui/inputs.py turns it into an intent."""
+        self._on_input(self.gestures.intent(ev, now, self.state, self.is_parent), now)
+
+    def _on_input(self, intent, now, arg=None):
+        """A person did something, with any input device. While the link is down any input silences the beeps."""
         if self.is_parent and not self.link_ok:
             self.acked = True                        # any press while the link is down silences the beeps (the screen does what it always did)
-        if self.is_parent and s not in (MENU, TEST, ROLE) and ev == "short":
-            if self._tap_n and time.ticks_diff(now, self._tap_t) <= u["mute_gap_ms"]:
-                self._tap_n += 1
-            else:
-                self._tap_n = 1
-            self._tap_t = now
-            if self._tap_n >= MUTE_TAPS:             # 3 quick taps: sound off / on (voice and beeps)
-                self._tap_n = 0
-                self._toggle_sound(now)
-                return
-        else:
-            self._tap_n = 0
-        if s == OFF or s == BOOT or s == NOTE:
-            if ev == "long" and self.is_parent:
+        if intent is not None:
+            self.apply(intent, now, arg)
+
+    def apply(self, intent, now, arg=None):
+        """Every transition of the screens, from an intent (ui/intents.py). An intent that means nothing on the screen that is
+        up is ignored. Returns True when it did something."""
+        s = self.state
+        u = self.u
+        if intent == I.SOUND:
+            if not self.is_parent or not self.has_sound:
+                return False                         # the child unit has no sound switch, and a unit without a speaker has nothing to switch
+            self._toggle_sound(now)
+        elif s in (OFF, BOOT, NOTE):
+            if intent == I.MENU and self.is_parent:
                 self.idx = 0
                 self._go(MENU, now, 20000)
-            else:
+            elif intent == I.WAKE:
                 self._go(STATUS, now, u["status_s"] * 1000)
+            else:
+                return False
         elif s == STATUS:
-            if ev == "long" and self.is_parent:
+            if intent == I.MENU and self.is_parent:
                 self.idx = 0
                 self._go(MENU, now, 20000)
-            elif ev == "long":
+            elif intent == I.SLEEP:
                 self._go(OFF, now, None)
-            else:
+            elif intent in (I.KEEP, I.WAKE):
                 self._until = time.ticks_add(now, u["status_s"] * 1000)    # restart the timer without redrawing: a draw takes
                                                                            # ~200 ms during which BOOT is not read (missed taps)
+            else:
+                return False
         elif s == ALARM:
+            if intent != I.DISMISS:
+                return False
             self._dismissed = True
             self._go(OFF, now, None)
         elif s == LINKLOST:
+            if intent != I.ACK:
+                return False
             self._go(OFF, now, None)
         elif s == MENU:
-            if ev == "short":
-                self.idx = (self.idx + 1) % len(MENU_ITEMS)
+            if intent == I.NEXT:
+                self.idx = self._next_enabled(self.idx)
                 self._go(MENU, now, 20000)
-            else:
+            elif intent == I.SELECT:
+                if MENU_ITEMS[self.idx] in self._disabled_items():
+                    return False
                 self._select(now)
+            elif intent == I.PICK and isinstance(arg, int) and 0 <= arg < len(MENU_ITEMS):
+                if MENU_ITEMS[arg] in self._disabled_items():
+                    return False                     # greyed out: a touch on it does nothing
+                self.idx = arg
+                self._select(now)
+            elif intent == I.BACK:
+                self._go(OFF, now, None)
+            else:
+                return False
         elif s == TEST:
+            if intent != I.BACK:
+                return False
             self.test = None
             self._go(MENU, now, 20000)
         elif s == PREVIEW:
+            if intent != I.BACK:
+                return False
             self._go(OFF, now, None)
         elif s == ROLE:
-            self._role_result(self.switch.tap() if ev == "short" else self.switch.hold(), now)
+            sw = self.switch
+            if intent == I.NEXT:
+                res = sw.tap()
+            elif intent == I.SELECT:
+                res = sw.hold()
+            elif intent == I.PICK and sw.state == "pick" and isinstance(arg, int) and 0 <= arg < len(sw.labels()):
+                sw.idx = arg
+                res = sw.hold()
+            elif intent == I.BACK:
+                res = "cancel"
+            else:
+                return False
+            self._role_result(res, now)
+        else:
+            return False
+        return True
+
+    def _poll_view(self, now):
+        """A touch view (ui/lvgl_view.py) keeps its widgets alive in poll() and collects what the person touched in
+        gfx.events as (intent, argument). A pixel view has neither."""
+        g = self.gfx
+        poll = getattr(g, "poll", None)
+        if poll is not None:
+            poll(now)
+        events = getattr(g, "events", None)
+        while events:
+            intent, arg = events.pop(0)
+            if self.display is not None:
+                self._on_input(intent, now, arg)
+            elif self.is_parent and not self.link_ok:
+                self.acked = True
 
     def _role_result(self, res, now):
         """What the role switch asked for: redraw, back to the menu, or restart (config.json is already written)."""
@@ -398,7 +494,8 @@ class Hud:
             fn = self.actions.get("test_live")
             ok = bool(fn and fn(self.u["test_s"]))
             self.test = {"deadline": time.ticks_add(now, self.u["test_s"] * 1000), "pkts": 0,
-                         "level": -99.0, "result": None if ok else False, "ended": False}
+                         "level": -99.0, "result": None if ok else False, "ended": False,
+                         "peak": -99.0, "thr": self.test_threshold()}
             self._go(TEST, now, 6000 if not ok else None)
         elif item == "MIC":
             fn = self.actions.get("sens_step")
@@ -429,11 +526,12 @@ class Hud:
     def tick(self, now):
         """Call once per loop (cheap when nothing changes)."""
         try:
-            ev = self._button(now)
+            ev = self.pad.read(now)
             if ev and (self.display is not None):
                 self._on_button(ev, now)
             elif ev and self.is_parent and not self.link_ok:
                 self.acked = True
+            self._poll_view(now)
             if self.display is None:
                 return
             s = self.state
@@ -478,7 +576,7 @@ class Hud:
                         need = self.u["test_s"] * 50 * 0.5
                         t["result"] = t["pkts"] >= need
                         self._go(TEST, now, 8000)
-                    elif time.ticks_diff(now, self._test_draw_t) >= 250:
+                    elif time.ticks_diff(now, self._test_draw_t) >= self._test_every_ms():
                         self._test_draw_t = now
                         self._draw(now)
                 elif self._expired(now, self._until):

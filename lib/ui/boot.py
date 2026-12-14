@@ -18,10 +18,24 @@ def open_screen(cfg, i2c):
         import boards
         board = boards.get(cfg.get("board"))
         Display = boards.load("display").Display
-        from ui.gfx import Gfx
         d = Display(i2c, manual=u.get("manual_refresh", False))
-        d.init()
-        g = Gfx(d.panel, board.LCD_W, board.LCD_H)
+        lvgl = getattr(board, "UI", "pixel") == "lvgl"
+        if lvgl:                                             # the board's screen is driven by LVGL: touch, ui/lvgl_screens.py
+            d.init(backlight=0)                              # dark until the first screen is drawn (Boot / the HUD light it): no flash of LVGL's default
+            touch = None
+            try:                                             # the touch screen: LVGL needs its input device registered once the display exists
+                touch = boards.load("touch").Touch(i2c)
+                touch.init()
+            except Exception as e:
+                touch = None
+                print("[ui] touch not available (the BOOT button still works):", e)
+            from ui.lvgl_view import LvglView
+            g = LvglView()
+            g.touch = touch                                  # kept here: the driver must stay alive for LVGL to keep reading it
+        else:
+            d.init()
+            from ui.gfx import Gfx
+            g = Gfx(d.panel, board.LCD_W, board.LCD_H)
         print("[ui] screen ready")
         return d, g
     except Exception as e:
@@ -70,8 +84,13 @@ class Boot:
         if not self.shown:
             return
         try:
-            from ui import screens as S
+            S = getattr(self.gfx, "screens", None)           # a view may bring its own screens (ui/lvgl_view.py)
+            if S is None:
+                from ui import screens as S
             S.draw_boot(self.gfx, self.version, self.role, [tuple(s) for s in self.steps], self.hint)
+            sync = getattr(self.gfx, "refresh", None)
+            if sync is not None:
+                sync()                                       # an LVGL view draws now, before the backlight shows it
             self.display.show(self.brightness)
         except Exception as e:
             print("[boot] screen error, start-up screen off:", e)

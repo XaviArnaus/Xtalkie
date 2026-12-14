@@ -63,7 +63,7 @@ def main():
                 if was_open:
                     out("\n--- port gone (the board restarted?), waiting ---\n")
                     was_open = False
-                time.sleep(0.5)
+                time.sleep(0.1)                              # poll fast: the first lines after a restart are the interesting ones
                 continue
             out("--- connected to %s ---\n" % port)
             was_open = True
