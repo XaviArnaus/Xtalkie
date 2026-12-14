@@ -16,6 +16,7 @@ from ui import lvgl_fonts as F
 W, H = 480, 640
 BLACK, WHITE, RED, GREEN = 0x000000, 0xFFFFFF, 0xE02020, 0x1EA050
 AMBER, ORANGE, GRAY, DGRAY, CYAN = 0xFFB000, 0xFF7000, 0x909090, 0x303030, 0x00AAFF
+OFF_BG, OFF_FG = 0x1A1A1A, 0x5A5A5A                # a greyed-out control: dark, dim text
 
 # the sizes of text (pixels): each needs the font lv_font_montserrat_<size> in the firmware (12 and 14 are not used here)
 SZ_SMALL, SZ_BODY, SZ_LABEL, SZ_BUTTON, SZ_TITLE, SZ_BIG, SZ_HERO = 16, 20, 24, 28, 32, 40, 48
@@ -87,15 +88,28 @@ def _icon(parent, kind, d, color):
     return box
 
 
-def _button(g, parent, text, size, bg, fg, w, h, align, x, y, intent, arg=None):
+def _no_click(obj):
+    try:
+        obj.remove_flag(lv.obj.FLAG.CLICKABLE)
+    except AttributeError:
+        obj.clear_flag(lv.obj.FLAG.CLICKABLE)
+
+
+def _button(g, parent, text, size, bg, fg, w, h, align, x, y, intent, arg=None, enabled=True):
+    """A touch button. enabled=False: greyed out, it does nothing and does not react to a touch (a sound option on a unit without sound)."""
     b = lv.button(parent)
     b.set_size(w, h)
     b.align(align, x, y)
+    if not enabled:
+        bg, fg = OFF_BG, OFF_FG
     b.set_style_bg_color(lv.color_hex(bg), 0)
     b.set_style_radius(16, 0)
     b.set_style_shadow_width(0, 0)
     F.text(b, text, size, fg, 0, 0, lv.ALIGN.CENTER)
-    b.add_event_cb(lambda e: g.post(intent, arg), lv.EVENT.CLICKED, None)
+    if enabled:
+        b.add_event_cb(lambda e: g.post(intent, arg), lv.EVENT.CLICKED, None)
+    else:
+        _no_click(b)
     return b
 
 
@@ -116,10 +130,11 @@ def _battery_row(parent, name, info, y):
 
 
 # ---------------------------------------------------------------- the screens
-def draw_status(g, title, link_ok, me, other, other_name, hint, ver=None, warn=None, restart=None, note=None, sound_off=False):
-    """The idle screen. hint is set on the parent unit (the unit with the menu): it gets the MENU and SOUND buttons."""
+def draw_status(g, title, link_ok, me, other, other_name, hint, ver=None, warn=None, restart=None, note=None, sound_off=False, sound=True):
+    """The idle screen. hint is set on the parent unit (the unit with the menu): it gets the MENU and SOUND buttons.
+    sound=False: this unit has no sound at all: the SOUND button is greyed out ("NO SOUND") and does nothing."""
     scr = g.new_screen(BLACK)
-    if sound_off:
+    if sound_off and sound:
         band = _box(scr, W, 56, AMBER)
         band.align(lv.ALIGN.TOP_MID, 0, 0)
         F.text(band, "SOUND OFF", SZ_BUTTON, BLACK, 0, 0, lv.ALIGN.CENTER)
@@ -141,7 +156,9 @@ def draw_status(g, title, link_ok, me, other, other_name, hint, ver=None, warn=N
     _battery_row(scr, other_name, other, 488)
     if hint:
         _button(g, scr, "MENU", SZ_BUTTON, DGRAY, WHITE, 210, 70, lv.ALIGN.BOTTOM_LEFT, 24, -10, I.MENU)
-        if sound_off:
+        if not sound:
+            _button(g, scr, "NO SOUND", SZ_LABEL, DGRAY, WHITE, 210, 70, lv.ALIGN.BOTTOM_RIGHT, -24, -10, I.SOUND, enabled=False)
+        elif sound_off:
             _button(g, scr, "SOUND OFF", SZ_LABEL, AMBER, BLACK, 210, 70, lv.ALIGN.BOTTOM_RIGHT, -24, -10, I.SOUND)
         else:
             _button(g, scr, "SOUND ON", SZ_LABEL, DGRAY, GREEN, 210, 70, lv.ALIGN.BOTTOM_RIGHT, -24, -10, I.SOUND)
@@ -191,8 +208,9 @@ def draw_linklost(g, phase):
     g.load(scr)
 
 
-def draw_menu(g, items, idx, title="MENU"):
-    """A list of big buttons; touching one picks it (the highlighted one is where the button cursor would be)."""
+def draw_menu(g, items, idx, title="MENU", disabled=()):
+    """A list of big buttons; touching one picks it (the highlighted one is where the button cursor would be).
+    disabled = indexes of items that do nothing on this unit (no sound): greyed out, and a touch on them is ignored."""
     scr = g.new_screen(BLACK)
     F.text(scr, title, SZ_BUTTON, GRAY, 14)
     pitch = min(84, (H - 90) // max(1, len(items)))
@@ -200,7 +218,7 @@ def draw_menu(g, items, idx, title="MENU"):
     for i, name in enumerate(items):
         sel = i == idx
         _button(g, scr, name, SZ_BUTTON, WHITE if sel else DGRAY, BLACK if sel else WHITE, W - 60, box,
-                lv.ALIGN.TOP_MID, 0, 70 + i * pitch, I.PICK, i)
+                lv.ALIGN.TOP_MID, 0, 70 + i * pitch, I.PICK, i, enabled=i not in disabled)
     g.load(scr)
 
 

@@ -2,14 +2,17 @@
 from ui.gfx import BLACK, WHITE, RED, GREEN, AMBER, ORANGE, GRAY, DGRAY
 
 
-def draw_status(g, title, link_ok, me, other, other_name, hint, ver=None, warn=None, restart=None, note=None, sound_off=False):
+def draw_status(g, title, link_ok, me, other, other_name, hint, ver=None, warn=None, restart=None, note=None, sound_off=False, sound=True):
     """ver = this unit's software version (small, under the title). Amber lines under the link text:
     restart = the OTHER unit restarted by itself (None = no, 0 = no, n > 0 = yes, n - 1 crashes in a row);
     warn = the OTHER unit's version when it differs from ours. note = how THIS unit started, in gray at the
-    bottom (only where there is no hint line, i.e. on the child unit)."""
+    bottom (only where there is no hint line, i.e. on the child unit). sound = False: this unit has no sound at all
+    (a gray reminder, where "SOUND OFF" would be amber)."""
     g.clear(BLACK)
-    if sound_off:
+    if sound_off and sound:
         g.text_c("SOUND OFF", 2, 2, AMBER)      # parent unit muted by hand: stays on the status screen as a reminder
+    elif not sound:
+        g.text_c("NO SOUND", 2, 2, GRAY)
     g.text_c(title, 18, 4, GRAY)
     if ver:
         g.text_c(ver, 50, 2, GRAY)
@@ -79,7 +82,8 @@ def draw_linklost(g, phase):
     g.text_c("BUTTON: MUTE", 420, 2, WHITE if phase == 0 else GRAY)
 
 
-def draw_menu(g, items, idx, title="MENU"):
+def draw_menu(g, items, idx, title="MENU", disabled=()):
+    """disabled = indexes of items that do nothing on this unit (no sound): drawn in gray."""
     g.clear(BLACK)
     g.text_c(title, 16, 5, GRAY)
     pitch = min(72, 360 // max(1, len(items)))          # 5 items: 72 (as before); 6 items: 60
@@ -88,7 +92,7 @@ def draw_menu(g, items, idx, title="MENU"):
         y = 70 + i * pitch
         sel = i == idx
         g.rect(24, y, 320, box, WHITE if sel else DGRAY)
-        g.text_c(name, y + (box - 28) // 2, 4, BLACK if sel else WHITE)
+        g.text_c(name, y + (box - 28) // 2, 4, GRAY if i in disabled else (BLACK if sel else WHITE))
     g.text_c("TAP:NEXT HOLD:OK", 432, 2, GRAY)
 
 

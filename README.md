@@ -107,6 +107,13 @@ upstream README before cloning: it says not to run any submodule commands, and t
 been tried is hosted in `firmware/` by `firmware/host-ws28b.sh` (`firmware/README.md` has the flashing line). Keep a backup of a
 board's flash before flashing it (`esptool read_flash 0 0x1000000 backup.bin`).
 
+**No sound on this board.** It has no speaker and no microphone, so `boards/ws28b_lcd/__init__.py` says `HAS_SOUND = False`. The
+parent role then runs as a visual monitor: `main.py` gives it `helpers/silentaudio.py` (every audio call does nothing), the start-up
+screen shows AUDIO in gray, the alerts are the bell screen and the no-link alarm is the flashing cross (the parent's "bell only" path,
+the same as muted by hand), the SOUND button reads NO SOUND and VOLUME is greyed out and skipped. TEST LIVE and TEST ALARM stay:
+they test the child's microphone and the link on the level bar, and preview the bell screen. The roles that need a microphone
+(child, loopback, play) say so and start nothing. With an amplifier added: write `boards/ws28b_lcd/audio.py` and set `HAS_SOUND = True`.
+
 **A quirk of this board's screen:** after a *software* restart of the chip (`machine.reset()`: a deploy, a role switch from
 the menu, a crash or watchdog restart) the RGB screen stays blank, while the RESET button, a power-up and a deep-sleep
 wake-up all work. `boards/ws28b_lcd/__init__.py: clean_start()` therefore turns a software restart into a chip-level one

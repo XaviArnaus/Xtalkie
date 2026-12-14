@@ -36,6 +36,7 @@ class Hud:
         self.u = u
         self.role = role
         self.is_parent = role != "child"            # loopback behaves like the parent unit
+        self.has_sound = bool(getattr(boards.get(), "HAS_SOUND", True))     # a board without a speaker: a visual monitor, see sound_muted()
         self.bat = boards.load("battery").Battery(i2c)      # this board's battery: a power chip, or an analog input
         self._binfo = None
         self._btime = 0
@@ -111,12 +112,28 @@ class Hud:
             return None, False
 
     def muted(self, now):
-        """No beeps for the no-link alarm: it was acknowledged (until the link changes) or the sound is switched off."""
-        return self.acked or self.sound_off
+        """No beeps for the no-link alarm: it was acknowledged (until the link changes) or the sound is off (by hand, or no sound at all)."""
+        return self.acked or self.sound_muted()
 
     def sound_muted(self):
-        """The parent unit's sound (voice and beeps) is switched off by the person (3 quick taps)."""
-        return self.sound_off
+        """The unit makes no sound: a person switched it off (3 quick taps), or the board has no speaker at all. The alerts are then
+        screens only: the parent's "bell only" path, which is the same code in both cases."""
+        return self.sound_off or not self.has_sound
+
+    def _disabled_items(self):
+        """Menu items that do nothing on this unit: the sound's own controls (VOLUME) when there is no sound. TEST ALARM stays (the bell
+        screen is still previewed) and so does TEST LIVE (it tests the child's microphone and the link: the level bar needs no speaker)."""
+        return () if self.has_sound else ("VOLUME",)
+
+    def _next_enabled(self, idx):
+        off = self._disabled_items()
+        n = len(MENU_ITEMS)
+        j = (idx + 1) % n
+        for _ in range(n):
+            if MENU_ITEMS[j] not in off:
+                return j
+            j = (j + 1) % n
+        return idx
 
     def alert_dismissed(self):
         """A person pressed BOOT on the bell screen of the alert that is still playing: stop its voice."""
@@ -282,7 +299,8 @@ class Hud:
             restart = self.peer_restart if self.is_parent else None
             note = None if self.is_parent else self.boot_note
             off = self.sound_off and self.is_parent
-            self._present(lambda g: S.draw_status(g, title, self.link_ok, me, self.peer, other, hint, ver, warn, restart, note, off),
+            snd = self.has_sound
+            self._present(lambda g: S.draw_status(g, title, self.link_ok, me, self.peer, other, hint, ver, warn, restart, note, off, snd),
                           u["brightness"])
         elif s == NOTE:
             t, d, c = self._note or ("", "", None)
@@ -300,14 +318,17 @@ class Hud:
             gc = self.actions.get("get_clips")
             labels = []
             for n in MENU_ITEMS:
-                if n == "VOLUME" and gl:
+                if n == "VOLUME" and not self.has_sound:
+                    n = "VOLUME -"
+                elif n == "VOLUME" and gl:
                     n = "VOLUME %d" % gl()
                 elif n == "MIC" and gs:
                     n = "MIC %d" % gs()
                 elif n == "CLIPS" and gc:
                     n = "CLIPS " + {0: "OFF", 1: "ON", 2: "STOP"}.get(gc(), "?")
                 labels.append(n)
-            self._present(lambda g: S.draw_menu(g, labels, idx), u["brightness"])
+            off = [i for i, n in enumerate(MENU_ITEMS) if n in self._disabled_items()]
+            self._present(lambda g: S.draw_menu(g, labels, idx, "MENU", off), u["brightness"])
         elif s == TEST:
             t = self.test or {"deadline": now, "pkts": 0, "level": -99.0, "result": None}
             rem = max(0, time.ticks_diff(t["deadline"], now) // 1000)
@@ -345,8 +366,8 @@ class Hud:
         s = self.state
         u = self.u
         if intent == I.SOUND:
-            if not self.is_parent:
-                return False
+            if not self.is_parent or not self.has_sound:
+                return False                         # the child unit has no sound switch, and a unit without a speaker has nothing to switch
             self._toggle_sound(now)
         elif s in (OFF, BOOT, NOTE):
             if intent == I.MENU and self.is_parent:
@@ -378,11 +399,15 @@ class Hud:
             self._go(OFF, now, None)
         elif s == MENU:
             if intent == I.NEXT:
-                self.idx = (self.idx + 1) % len(MENU_ITEMS)
+                self.idx = self._next_enabled(self.idx)
                 self._go(MENU, now, 20000)
             elif intent == I.SELECT:
+                if MENU_ITEMS[self.idx] in self._disabled_items():
+                    return False
                 self._select(now)
             elif intent == I.PICK and isinstance(arg, int) and 0 <= arg < len(MENU_ITEMS):
+                if MENU_ITEMS[arg] in self._disabled_items():
+                    return False                     # greyed out: a touch on it does nothing
                 self.idx = arg
                 self._select(now)
             elif intent == I.BACK:

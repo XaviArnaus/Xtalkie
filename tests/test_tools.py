@@ -78,6 +78,20 @@ open(idle, "w").write('{"role": "idle"}')
 src = open(os.path.join(ROOT, "main.py")).read()
 o = run(os.path.join(ROOT, "main.py"), lambda s: s.replace("config.load()", "config.load(%r)" % idle))
 check(any("role 'idle'" in l for l in o) and any("nothing started" in l for l in o), "main.py with role idle starts nothing")
+
+# a board without sound (no speaker, no microphone) runs the parent role only: the others say so and start nothing
+import boards as _boards
+_board = _boards.get()
+_board.HAS_SOUND = False
+try:
+    for _role in ("child", "loopback", "play"):
+        _cfgf = os.path.join(tmp, "nosound_%s.json" % _role)
+        open(_cfgf, "w").write('{"role": "%s"}' % _role)
+        o = run(os.path.join(ROOT, "main.py"), lambda s, f=_cfgf: s.replace("config.load()", "config.load(%r)" % f))
+        check(any("has no sound" in l and "'%s'" % _role in l for l in o) and not any(l.startswith("[boot]") for l in o),
+              "main.py on a board without sound: the %s role says it cannot run here and starts nothing" % _role)
+finally:
+    del _board.HAS_SOUND
 g = {"__name__": "x"}
 exec(compile(src.replace('os.listdir("/")', "os.listdir(%r)" % root).split("try:\n    main()")[0], "main", "exec"), g)
 open(os.path.join(root, "net.py"), "w").write("x")

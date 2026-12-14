@@ -94,6 +94,11 @@ def main():
     if role == "idle":
         print("idle: nothing started (use this role to run the tools on a clean board)")
         return
+    has_sound = getattr(board, "HAS_SOUND", True)         # a board without a speaker and a microphone: only the parent unit, as a visual monitor
+    if not has_sound and role != "parent":
+        print("[main] this board has no sound (no speaker, no microphone): the role '%s' needs it. Only the parent unit runs here:"
+              " deploy it with  bin/xtalkie deploy parent --board %s" % (role, boards.name()))
+        return
     _warn_legacy()
 
     from helpers import bootinfo
@@ -138,13 +143,19 @@ def main():
     except Exception as e:
         print("[cpu] frequency not changed:", e)
 
-    Audio = boards.load("audio").Audio
-    a = cfg["audio"]
-    level = config.state_load().get("volume_level", a["volume_level"])
-    audio = Audio(mic_gain=a["mic_gain"], volume=a["volume"], playback_gain=a["playback_gain"],
-                  agc=a["agc"], agc_max_gain=a["agc_max_gain"], level=level)
-    audio.start()
-    boot.step("AUDIO")
+    if has_sound:
+        Audio = boards.load("audio").Audio
+        a = cfg["audio"]
+        level = config.state_load().get("volume_level", a["volume_level"])
+        audio = Audio(mic_gain=a["mic_gain"], volume=a["volume"], playback_gain=a["playback_gain"],
+                      agc=a["agc"], agc_max_gain=a["agc_max_gain"], level=level)
+        audio.start()
+        boot.step("AUDIO")
+    else:
+        from helpers.silentaudio import SilentAudio          # the same calls, no sound: the alerts are screens only
+        audio = SilentAudio()
+        boot.step("AUDIO", "-")                              # "not used": gray on the start-up screen
+        print("[audio] this board has no sound: visual alerts only")
 
     from helpers import log
     log.enabled = cfg["log"]

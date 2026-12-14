@@ -126,6 +126,21 @@ check(any(x.text == "CHILD HAS 0.11.1" for x in WIDGETS[n0:]) and any(x.text == 
 n0 = len(WIDGETS)
 S.draw_status(view, "CHILD ROOM", True, (60, False), (84, False), "PARENT", "", "0.12.0", None, None, "RESTART: CRASH")
 check(buttons(n0) == [], "the child unit's status screen has no buttons")
+n0 = len(WIDGETS)
+view.events.clear()
+S.draw_status(view, "PARENT UNIT", True, (80, False), (76, False), "CHILD", "MENU", "0.12.0", None, None, None, False, False)
+nb = dict((text, w) for w, text in buttons(n0))
+check(sorted(nb) == ["MENU", "NO SOUND"], "a unit without sound: the SOUND button is replaced by a greyed-out NO SOUND (%s)" % sorted(nb))
+fire(nb["NO SOUND"])
+check(nb["NO SOUND"].callbacks == [] and view.events == [], "... that reacts to nothing")
+fire(nb["MENU"])
+check(view.events == [(I.MENU, None)], "... while MENU still works")
+view.events.clear()
+n0 = len(WIDGETS)
+S.draw_menu(view, ["TEST LIVE", "TEST ALARM", "VOLUME -", "MIC 3"], 0, "MENU", [2])
+mb = buttons(n0)
+check([t for w, t in mb] == ["TEST LIVE", "TEST ALARM", "VOLUME -", "MIC 3"] and mb[2][0].callbacks == [] and all(w.callbacks for i, (w, t) in enumerate(mb) if i != 2),
+      "the menu: a greyed-out item has no touch handler, the others do")
 
 for name, draw, intent in (("bell", lambda: S.draw_alarm(view, 0), I.DISMISS), ("bell, second phase", lambda: S.draw_alarm(view, 1), I.DISMISS),
                            ("no-link", lambda: S.draw_linklost(view, 0), I.ACK), ("note", lambda: S.draw_message(view, "SOUND OFF", "", S.AMBER), I.WAKE),

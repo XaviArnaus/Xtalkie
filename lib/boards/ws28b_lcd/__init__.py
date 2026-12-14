@@ -8,6 +8,9 @@
 
 SDA, SCL = 15, 7                        # I2C: expander, touch, IMU, clock chip (one shared bus, see i2c())
 BOOT = 0                                # BOOT button
+HAS_SOUND = False                       # no speaker and no microphone on this board (an I2S amplifier can be added on the header pins:
+                                        # then write boards/ws28b_lcd/audio.py and set this True). Without sound the parent unit runs as a
+                                        # visual monitor: alerts and the no-link alarm are screens only, and every sound option is greyed out.
 BAT_ADC = 4                             # battery voltage (analog)
 BAT_DIVIDER = 3.0                       # battery volts = the pin's volts x this. VERIFIED with a multimeter on the battery connector:
                                         # 4.18 V measured, 4.167 V computed from 1.389 V at the pin (0.3 % apart): the 1:2 divider.
