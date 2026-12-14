@@ -12,8 +12,10 @@ import time
 
 import lvgl as lv
 import task_handler
+from boards import ws28b_lcd as board
 from boards.ws28b_lcd.display import Display
 
+board.clean_start()                 # after a software restart the screen needs one more, chip-level restart
 disp = Display()
 disp.init()
 

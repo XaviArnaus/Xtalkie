@@ -102,10 +102,13 @@ finally:
 check(called == ["play"], "main.py with role play starts the play mode (before the monitor's screen is set up)")
 
 # deploy dry run
+from helpers import config as _config0
 files = []
 for d in ("lib", "tools"):
     for dp, dn, fn in os.walk(os.path.join(ROOT, d)):
         dn[:] = [x for x in dn if x != "__pycache__"]
+        if os.path.relpath(dp, ROOT).replace(os.sep, "/") == "lib/boards":
+            dn[:] = [x for x in dn if x == _config0.DEFAULTS["board"]]      # only the unit's board goes onto it
         files += [f for f in fn if not f.endswith(".pyc")]
 expected = len(files) + 2 + 1                       # + main.py, README.md, config.json (+ the build stamp, below)
 p = subprocess.run([sys.executable, os.path.join(ROOT, "pc", "deploy.py"), "COM5", "parent", "--ssid", "x", "--password", "y" * 8,
@@ -131,6 +134,16 @@ check('"nightclips": {"enabled": true}' in pc_.stdout, "deploy.py child --clips 
 cfgline = lambda p: [l for l in p.stdout.splitlines() if l.startswith("config.json")][0]
 check("nightclips" not in cfgline(pn_), "without --clips nothing is written: night clips stay off")
 check("nightclips" not in cfgline(pp_) and "only applies to the child" in pp_.stdout, "--clips on the parent is ignored with a warning")
+
+# the board option: only that board's code goes onto the unit, and a non-default name is written to config.json
+pb = dry("parent", "--board", "ws28b_lcd")
+check(pb.returncode == 0 and ":lib/boards/ws28b_lcd/display.py" in pb.stdout and "ws18_amoled/audio.py" not in pb.stdout,
+      "deploy.py --board ws28b_lcd copies that board and not the AMOLED one")
+check('"board": "ws28b_lcd"' in cfgline(pb) and '"board"' not in cfgline(pn_),
+      "a non-default board is written to config.json; the default needs no entry")
+check("ws28b_lcd/display.py" not in pn_.stdout, "without --board the other boards' code stays off the unit")
+bad = dry("parent", "--board", "nope")
+check(bad.returncode != 0 and "unknown board" in bad.stderr, "deploy.py --board with an unknown name stops and lists the boards")
 import helpers.config as _cfg
 check(_cfg.DEFAULTS["nightclips"]["enabled"] is False, "night clips are off by default in the config")
 shutil.rmtree(tmp, ignore_errors=True)

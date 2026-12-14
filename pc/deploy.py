@@ -91,6 +91,27 @@ def disarm_watchdog(port, say=print):
     return False
 
 
+def board_answers(port):
+    """True when the board answers a trivial command (it is up, with its USB port back)."""
+    try:
+        r = subprocess.run([sys.executable, "-m", "mpremote", "connect", port, "exec", "print('XT-UP')"],
+                           capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        return False
+    return "XT-UP" in (r.stdout or "")
+
+
+def wait_for_board(port, say=print, tries=20):
+    """After a copy failed because the board disconnected (it restarted) or did not let mpremote in: wait until it answers."""
+    for _ in range(tries):
+        time.sleep(1.5)
+        if board_answers(port):
+            time.sleep(1.0)
+            return True
+    say("the board did not come back")
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port", help="serial port of the board, e.g. COM5 or /dev/ttyACM0")
@@ -144,15 +165,29 @@ def main():
     def mp(*a, check=True):
         cmd = [sys.executable, "-m", "mpremote", "connect", args.port] + list(a)
         print(">", " ".join(a if len(a) <= 60 else a[:57].replace("\n", " ") + "..." for a in cmd[3:]))
-        if not args.dry_run:
-            subprocess.run(cmd, check=check)
+        if args.dry_run:
+            return
+        tries = 3 if check else 1                       # a copy that fails halfway (the board disconnected) is simply repeated
+        for attempt in range(tries):
+            r = subprocess.run(cmd)
+            if r.returncode == 0 or not check:
+                return
+            if attempt + 1 < tries:
+                print("  that failed: the board disconnected or restarted? waiting for it, then trying again (%d of %d)" % (
+                    attempt + 2, tries))
+                wait_for_board(args.port)
+        raise subprocess.CalledProcessError(r.returncode, cmd)
 
     if args.no_disarm:
         pass
     elif args.dry_run:
         print("> exec <switch the board's watchdog off first (a --night board resets itself 15 s into a copy)>")
     elif not disarm_watchdog(args.port):
-        sys.exit("deploy stopped: the board could not be prepared (nothing was copied)")
+        # a program running LVGL can swallow mpremote's Ctrl-C about half of the time: one more try usually gets in
+        print("the board did not answer: trying once more")
+        time.sleep(3)
+        if not disarm_watchdog(args.port):
+            sys.exit("deploy stopped: the board could not be prepared (nothing was copied). Press the RESET button and run it again.")
 
     if args.clean:
         for name in LEGACY:

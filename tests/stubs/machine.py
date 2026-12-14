@@ -16,6 +16,18 @@ def reset():
     RESETS.append(1)
 
 
+DEEPSLEEPS = []                         # one entry per machine.deepsleep() call (milliseconds)
+
+
+class Deepsleep(Exception):
+    """The real machine.deepsleep() never returns: the stub raises this to stop the program in the same way."""
+
+
+def deepsleep(ms=0):
+    DEEPSLEEPS.append(ms)
+    raise Deepsleep()
+
+
 class RTC:
     MEM = {"b": b""}                    # RTC memory: shared by all instances, survives "resets" like the real one
 

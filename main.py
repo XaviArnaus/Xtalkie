@@ -96,6 +96,9 @@ def main():
     import boards
     board = boards.get(cfg["board"])                      # the hardware of this unit (lib/boards/<name>/)
     u = cfg["ui"]
+    clean = getattr(board, "clean_start", None)           # a board may need a chip-level restart after a software one;
+    if clean is not None:                                # it must come BEFORE begin(): a restart is not a crash
+        clean()
     info = bootinfo.begin()
     show = bootscr.should_show(u["boot_screen"], role, info["manual"])
     print("[boot] last run ended: %s; reset cause: %s; started by a person: %s; crashes in a row: %d; start-up screen: %s" % (

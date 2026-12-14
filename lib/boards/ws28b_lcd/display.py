@@ -19,17 +19,25 @@ class Display:
         self.driver = None
         self.on = False
 
-    def init(self, backlight=100):
-        """Reset the panel, build the buses, send the init sequence, light the backlight. Once per boot."""
+    def init(self, backlight=100, settle_ms=100, cs_first=True, cs_release=False, full_buffer=False):
+        """Reset the panel, build the buses, send the init sequence, light the backlight. Once per boot.
+        settle_ms: the wait between the panel's reset and its init sequence.
+        cs_first: pull the panel's chip select low BEFORE the reset pulse (what a restart without power-off looks like to
+        the panel, because the expander keeps its outputs). True is the setting every successful run of the screen used.
+        cs_release: let the chip select go high again once the panel runs (Waveshare's demo does).
+        full_buffer: give LVGL one buffer as big as the screen (in PSRAM) instead of the framework's small ones (1/10 of
+        the screen, in internal RAM): LVGL then renders whole frames, with no band-by-band copying. Costs speed and memory."""
         global _started
         if _started:
             raise RuntimeError("the RGB panel was already started: it can be set up once per boot (press reset)")
         exp = TCA9554(self.i2c, board.EXP_ADDR)
         exp.set(board.EXIO_BUZZER, 0)                # first: the buzzer sounds while its pin is high
+        if cs_first:
+            exp.set(board.EXIO_LCD_CS, 0)
         exp.set(board.EXIO_LCD_RST, 0)               # reset pulse
         time.sleep_ms(10)
         exp.set(board.EXIO_LCD_RST, 1)
-        time.sleep_ms(100)
+        time.sleep_ms(settle_ms)
         exp.set(board.EXIO_LCD_CS, 0)                # chip select stays low for the whole init (as in Waveshare's demo)
         _started = True
 
@@ -50,9 +58,16 @@ class Display:
                         use_dc_bit=True)             # 9-bit frames: a command / data bit first, then 8 bits
 
         lv.init()
+        buffers = {}
+        if full_buffer:                                  # allocated AFTER lv.init(): before it, LVGL's memory is not ready
+            buffers["frame_buffer1"] = data_bus.allocate_framebuffer(self.width * self.height * 2, lcd_bus.MEMORY_SPIRAM)
         self.driver = ST7701(data_bus=data_bus, spi_3wire=link, width=self.width, height=self.height,
-                             sequence=SEQUENCE, backlight_pin=board.LCD_BL)
+                             sequence=SEQUENCE, backlight_pin=board.LCD_BL, **buffers)
         self.driver.start(backlight)
+        from machine import Pin
+        Pin(board.LCD_CS_DUMMY, Pin.IN)              # give the dummy chip-select pin back (GPIO 0 is the BOOT button)
+        if cs_release:
+            exp.set(board.EXIO_LCD_CS, 1)
         self.on = backlight > 0
         print("[display] panel initialised (%dx%d)" % (self.width, self.height))
 

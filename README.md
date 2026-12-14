@@ -38,7 +38,7 @@ lib/                 everything else; each layer only uses the layers above it i
   ui/                gfx.py (font + icons), screens.py (the screens), hud.py (button, battery, menu, test mode), playui.py (play screen)
   app/               child.py (child room), parent.py (parent), play.py (voice game)
 tools/               run by hand from Thonny (never at boot)
-  ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py  lcd_color_test.py
+  ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py  lcd_color_test.py  lcd_touch_test.py  lcd_text_test.py  touch_probe.py  boot_state.py
 pc/                  runs on the computer, not on the board
   deploy.py          copies the project to a board and writes its config.json
   versions.py        lists the software version and role of every connected board (restarts them afterwards)
@@ -102,6 +102,13 @@ it (the file is `build/lvgl_micropy_ESP32_GENERIC_S3-SPIRAM_OCT-16.bin`, written
 upstream README before cloning: it says not to run any submodule commands, and to clone again instead of updating. The
 binary is not part of this repository. Keep a backup of a board's flash before flashing it
 (`esptool read_flash 0 0x1000000 backup.bin`).
+
+**A quirk of this board's screen:** after a *software* restart of the chip (`machine.reset()`: a deploy, a role switch from
+the menu, a crash or watchdog restart) the RGB screen stays blank, while the RESET button, a power-up and a deep-sleep
+wake-up all work. `boards/ws28b_lcd/__init__.py: clean_start()` therefore turns a software restart into a chip-level one
+(a 150 ms deep sleep) before anything else starts; `main.py` calls it before `helpers/bootinfo.begin()`, so the extra
+restart is not counted as a crash. The cause is not known (what a software restart leaves behind in the chip); the
+measurements are in `clean_start()`'s docstring. Tools that start the screen call it themselves.
 
 ## The `xtalkie` command (everything you run on the computer)
 
