@@ -242,28 +242,44 @@ def draw_message(g, title, detail, color):
     g.load(scr)
 
 
-def draw_test(g, remaining, pkts, level_db, result):
+def _db(level):
+    return "-- dB" if level is None or level <= -90 else "%d dB" % round(level)
+
+
+def draw_test(g, remaining, pkts, level_db, result, peak=None, thr=None):
+    """The live test. No bar: it would have to be repainted many times a second and a repaint takes 100+ ms of the program's time here
+    (the parent would drop packets of the very stream it is testing). Instead a NUMBER, redrawn about once a second: the loudest level
+    so far (it only goes up), YELLOW while it is below the target and GREEN once it is above it, the target being the level at which
+    the child unit would raise an alert (its room floor + the threshold of its MIC setting; thr is None until the parent knows it).
+    Result: AUDIO OK (packets arrived and the target was reached), TOO QUIET (packets arrived, the peak stayed below the target) or
+    NO AUDIO (too few packets: the link, not the microphone)."""
     scr = g.new_screen(BLACK)
     F.text(scr, "LIVE TEST", SZ_TITLE, GRAY, 24)
+    reached = thr is not None and peak is not None and peak >= thr
     if result is None:
-        F.text(scr, "LISTENING", SZ_HERO, WHITE, 110)
-        F.text(scr, "%d S" % remaining, SZ_HERO, AMBER, 190)
-        frac = max(0.0, min(1.0, (level_db + 80) / 50.0))
-        bar = lv.bar(scr)
-        bar.set_size(W - 60, 50)
-        bar.align(lv.ALIGN.TOP_MID, 0, 380)
-        bar.set_range(0, 100)
-        bar.set_value(int(frac * 100), _NO_ANIM)
-        bar.set_style_bg_color(lv.color_hex(DGRAY), 0)
-        bar.set_style_bg_color(lv.color_hex(GREEN if frac < 0.75 else AMBER), lv.PART.INDICATOR)
-        F.text(scr, "PKT %d" % pkts, SZ_BUTTON, GRAY, 460)
+        F.text(scr, "%d S" % remaining, SZ_HERO, WHITE, 100)
+        F.text(scr, "PEAK", SZ_LABEL, GRAY, 220)
+        F.text(scr, _db(peak), SZ_HERO, GREEN if reached else AMBER, 260)
+        if thr is not None:
+            F.text(scr, "TARGET %d dB" % round(thr), SZ_LABEL, GRAY, 340)
+        F.text(scr, "PKT %d" % pkts, SZ_BUTTON, GRAY, 450)
         F.text(scr, "TALK NEAR THE CHILD UNIT", SZ_BODY, GRAY, 560)
     else:
-        ring = _box(scr, 190, 190, GREEN if result else RED, lv.RADIUS_CIRCLE)
-        ring.align(lv.ALIGN.TOP_MID, 0, 120)
-        _icon(ring, "check" if result else "cross", 110, WHITE).align(lv.ALIGN.CENTER, 0, 0)
-        F.text(scr, "AUDIO OK" if result else "NO AUDIO", SZ_HERO, GREEN if result else RED, 350)
-        F.text(scr, "PKT %d" % pkts, SZ_BUTTON, GRAY, 440)
+        quiet = bool(result) and thr is not None and not reached
+        col = RED if not result else (AMBER if quiet else GREEN)
+        ring = _box(scr, 190, 190, col, lv.RADIUS_CIRCLE)
+        ring.align(lv.ALIGN.TOP_MID, 0, 100)
+        if not result:
+            _icon(ring, "cross", 110, WHITE).align(lv.ALIGN.CENTER, 0, 0)
+        elif quiet:
+            _shape(ring, 100, 16, WHITE, 8, 0, 0)                  # a dash: it worked, but not loudly enough
+        else:
+            _icon(ring, "check", 110, WHITE).align(lv.ALIGN.CENTER, 0, 0)
+        F.text(scr, "NO AUDIO" if not result else ("TOO QUIET" if quiet else "AUDIO OK"), SZ_HERO, col, 320)
+        F.text(scr, "PEAK %s" % _db(peak), SZ_BUTTON, GREEN if reached else (AMBER if thr is not None else GRAY), 400)
+        if thr is not None:
+            F.text(scr, "TARGET %d dB" % round(thr), SZ_LABEL, GRAY, 445)
+        F.text(scr, "PKT %d" % pkts, SZ_BUTTON, GRAY, 490)
         F.text(scr, "TAP: BACK", SZ_BODY, GRAY, 560)
     _tap_anywhere(g, scr, I.BACK)
     g.load(scr)

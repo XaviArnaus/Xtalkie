@@ -21,10 +21,14 @@ class Noop:
 class Widget:
     def __init__(self, kind, parent=None):
         self.kind, self.parent, self.text, self.callbacks, self.deleted = kind, parent, None, [], False
+        self.color = None
         WIDGETS.append(self)
 
     def set_text(self, s):
         self.text = s
+
+    def set_style_text_color(self, c, sel=0):
+        self.color = c
 
     def add_event_cb(self, cb, code, data):
         self.callbacks.append(cb)
@@ -50,6 +54,7 @@ class FakeLv(types.ModuleType):
 
 lv = FakeLv("lvgl")
 lv.obj = ObjClass
+lv.color_hex = lambda c: c                    # a colour is just its number here, so a test can compare it
 lv.label = lambda parent: Widget("label", parent)
 lv.button = lambda parent: Widget("button", parent)
 lv.bar = lambda parent: Widget("bar", parent)
@@ -135,6 +140,38 @@ fire(nb["NO SOUND"])
 check(nb["NO SOUND"].callbacks == [] and view.events == [], "... that reacts to nothing")
 fire(nb["MENU"])
 check(view.events == [(I.MENU, None)], "... while MENU still works")
+# ---- the live test: a number, not a bar (a bar needs many repaints a second; a repaint here costs 100+ ms of the program's time)
+print("-- the live test screen")
+
+
+def label(first, text):
+    for x in WIDGETS[first:]:
+        if x.kind == "label" and x.text == text:
+            return x
+    return None
+
+
+n0 = len(WIDGETS)
+S.draw_test(view, 7, 120, -50.0, None, -48.0, -64.0)
+check(label(n0, "-48 dB") is not None and label(n0, "-48 dB").color == S.GREEN, "live test: the peak is GREEN once it is above the target (-48 dB against -64)")
+check(label(n0, "TARGET -64 dB") is not None and label(n0, "7 S") is not None and label(n0, "PEAK") is not None, "... with the target, the time left and the word PEAK")
+check(not any(x.kind == "bar" for x in WIDGETS[n0:]), "... and no bar")
+n0 = len(WIDGETS)
+S.draw_test(view, 7, 120, -50.0, None, -70.0, -64.0)
+check(label(n0, "-70 dB").color == S.AMBER, "live test: YELLOW while the peak is below the target")
+n0 = len(WIDGETS)
+S.draw_test(view, 9, 0, -99.0, None, -99.0, None)
+check(label(n0, "-- dB").color == S.AMBER and label(n0, "TARGET -64 dB") is None and not any((x.text or "").startswith("TARGET") for x in WIDGETS[n0:]),
+      "live test: nothing heard yet is '-- dB' in yellow, and with no target known none is shown")
+for desc, args, text, col in (("packets arrived and the peak reached the target", (0, 300, -50.0, True, -48.0, -64.0), "AUDIO OK", S.GREEN),
+                              ("packets arrived, the peak stayed below the target", (0, 300, -50.0, True, -70.0, -64.0), "TOO QUIET", S.AMBER),
+                              ("too few packets", (0, 80, -50.0, False, -48.0, -64.0), "NO AUDIO", S.RED),
+                              ("packets arrived, no target known", (0, 300, -50.0, True, -60.0, None), "AUDIO OK", S.GREEN)):
+    n0 = len(WIDGETS)
+    S.draw_test(view, *args)
+    check(label(n0, text) is not None and label(n0, text).color == col, "live test result, %s: %s" % (desc, text))
+
+# ---- the menu with a greyed-out item
 view.events.clear()
 n0 = len(WIDGETS)
 S.draw_menu(view, ["TEST LIVE", "TEST ALARM", "VOLUME -", "MIC 3"], 0, "MENU", [2])
@@ -183,7 +220,9 @@ view.dark()
 fire(view._screen)
 check(view.events == [(I.WAKE, None)], "the dark screen only wakes the unit when touched")
 
+n_before = len(runs)
 v = lvgl_view.LvglView()
+check(v._screen is not None and len(runs) == n_before + 1, "a new view puts up a black screen and draws it at once: the first frame the panel shows is not LVGL's default")
 v._last = 1000
 del ticks[:], runs[:]
 v.poll(1002)
@@ -195,4 +234,52 @@ check(len(runs) == 2, "refresh(): draws now")
 v.post(I.MENU)
 v.post(I.PICK, 3)
 check(v.events == [(I.MENU, None), (I.PICK, 3)], "post(): touches wait in events for the HUD")
+
+# ---------------------------------------------------------------- opening the screen of a board whose screen is LVGL
+print("-- ui/boot.open_screen on an LVGL board")
+import boards as _boards
+from ui import boot as bootscr
+
+order = []
+
+
+class FakeDisplay:
+    def __init__(self, i2c, manual=False):
+        order.append("display()")
+        self.on = False
+
+    def init(self, backlight=100, **k):
+        order.append("display.init(backlight=%s)" % backlight)
+
+
+class FakeTouch:
+    fail = False
+
+    def __init__(self, i2c=None):
+        order.append("touch(%s)" % ("bus" if i2c is not None else "None"))
+
+    def init(self, addr=None):
+        if FakeTouch.fail:
+            raise RuntimeError("no answer from the GT911")
+        order.append("touch.init()")
+
+
+fb = types.ModuleType("boards.fake_lvgl")
+fb.UI, fb.LCD_W, fb.LCD_H = "lvgl", 480, 640
+fd, ft = types.ModuleType("boards.fake_lvgl.display"), types.ModuleType("boards.fake_lvgl.touch")
+fd.Display, ft.Touch = FakeDisplay, FakeTouch
+sys.modules.update({"boards.fake_lvgl": fb, "boards.fake_lvgl.display": fd, "boards.fake_lvgl.touch": ft})
+_boards._reset()
+cfg = {"board": "fake_lvgl", "ui": {"enabled": True}}
+bus = object()
+d, g = bootscr.open_screen(cfg, bus)
+check(order == ["display()", "display.init(backlight=0)", "touch(bus)", "touch.init()"] and isinstance(g, lvgl_view.LvglView),
+      "the display starts dark, then the touch screen is started on the same bus (without it nothing answers a touch): %s" % order)
+check(isinstance(g.touch, FakeTouch), "the view keeps the touch driver alive (LVGL's input device lives in it)")
+del order[:]
+FakeTouch.fail = True
+d, g = bootscr.open_screen(cfg, bus)
+check(d is not None and isinstance(g, lvgl_view.LvglView) and g.touch is None,
+      "a touch controller that does not answer does not take the screen with it (the BOOT button still works)")
+_boards._reset()
 finish()

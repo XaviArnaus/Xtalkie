@@ -25,6 +25,8 @@ class LvglView:
         self._screen = None
         self._last = time.ticks_ms()
         self.stats = [0, 0, 0]                    # LVGL steps run, their total ms, the longest ms (see reset_stats)
+        self.load(self.new_screen(0x000000))      # the first thing the panel can show is black, not LVGL's default screen
+        self.refresh()
 
     def reset_stats(self):
         self.stats = [0, 0, 0]

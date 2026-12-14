@@ -8,6 +8,9 @@
 
 SDA, SCL = 15, 7                        # I2C: expander, touch, IMU, clock chip (one shared bus, see i2c())
 BOOT = 0                                # BOOT button
+CPU_MHZ = 240                           # this board is on mains power and its screen is drawn by the CPU: 240 MHz renders ~30 % faster than 160
+                                        # (tools/lcd_ui_bench.py). main.py sets it BEFORE the screen starts: changing the clock while the RGB
+                                        # panel is scanning can knock its timing off (the picture shifted sideways once, after the clock change).
 HAS_SOUND = False                       # no speaker and no microphone on this board (an I2S amplifier can be added on the header pins:
                                         # then write boards/ws28b_lcd/audio.py and set this True). Without sound the parent unit runs as a
                                         # visual monitor: alerts and the no-link alarm are screens only, and every sound option is greyed out.

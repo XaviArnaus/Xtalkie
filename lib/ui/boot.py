@@ -19,11 +19,21 @@ def open_screen(cfg, i2c):
         board = boards.get(cfg.get("board"))
         Display = boards.load("display").Display
         d = Display(i2c, manual=u.get("manual_refresh", False))
-        d.init()
-        if getattr(board, "UI", "pixel") == "lvgl":          # the board's screen is driven by LVGL: touch, ui/lvgl_screens.py
+        lvgl = getattr(board, "UI", "pixel") == "lvgl"
+        if lvgl:                                             # the board's screen is driven by LVGL: touch, ui/lvgl_screens.py
+            d.init(backlight=0)                              # dark until the first screen is drawn (Boot / the HUD light it): no flash of LVGL's default
+            touch = None
+            try:                                             # the touch screen: LVGL needs its input device registered once the display exists
+                touch = boards.load("touch").Touch(i2c)
+                touch.init()
+            except Exception as e:
+                touch = None
+                print("[ui] touch not available (the BOOT button still works):", e)
             from ui.lvgl_view import LvglView
             g = LvglView()
+            g.touch = touch                                  # kept here: the driver must stay alive for LVGL to keep reading it
         else:
+            d.init()
             from ui.gfx import Gfx
             g = Gfx(d.panel, board.LCD_W, board.LCD_H)
         print("[ui] screen ready")

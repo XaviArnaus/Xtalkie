@@ -101,6 +101,47 @@ builtins.print = lambda *a, **k: out.append(" ".join(map(str, a)))
 g["_warn_legacy"]()
 builtins.print = real
 check(any("net.py" in l for l in out), "main.py warns about old flat-layout files")
+
+# the role chooser is a pixel-screen feature (it draws with ui/screens.py and reads BOOT): a view with its own screens (LVGL) skips it
+class _Boot:
+    shown, hint = True, None
+
+    def step(self, name, status="OK"):
+        pass
+
+    def redraw(self):
+        pass
+
+
+class _TouchView:
+    screens = object()
+
+
+_cfg_ui = {"ui": {"chooser_hold_s": 2, "chooser_window_s": 3, "boot_beep": False}}
+_boot = _Boot()
+check(g["_finish_boot"](_boot, None, _cfg_ui, {"manual": False}, "parent", (object(), _TouchView())) is False and _boot.hint is None,
+      "main.py: on a screen with its own screens (LVGL) the start-up waits for no role chooser and offers none")
+
+# the CPU clock: a board's own CPU_MHZ (the 2.8B draws its screen with the CPU and is on mains power) wins over the config's cpu_mhz
+import machine as _machine
+
+
+class _FastBoard:
+    CPU_MHZ = 240
+
+
+class _PlainBoard:
+    pass
+
+
+g["_set_cpu"]({"cpu_mhz": 160}, _FastBoard())
+check(_machine.freq() == 240000000, "main.py: a board that has its own CPU_MHZ runs at it (%d)" % _machine.freq())
+g["_set_cpu"]({"cpu_mhz": 160}, _PlainBoard())
+check(_machine.freq() == 160000000, "main.py: any other board uses cpu_mhz of the config (%d)" % _machine.freq())
+src_main = open(os.path.join(ROOT, "main.py")).read()
+check(src_main.index("BEFORE the screen starts") < src_main.index("bootscr.open_screen(cfg, i2c)")
+      < src_main.index("if not lvgl:\n        _set_cpu(cfg, board)"),
+      "main.py sets the clock BEFORE the screen starts on an LVGL board (a change while the panel scans shifts the picture), and after it on the others")
 check(sys.path[0] == "/lib" or "/lib" in sys.path[:3], "/lib comes first in the module search path")
 
 # main.py starts the play role

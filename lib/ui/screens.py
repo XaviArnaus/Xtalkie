@@ -116,7 +116,9 @@ def draw_message(g, title, detail, color):
         g.text_c(str(detail)[:28], 240, 2, GRAY)
 
 
-def draw_test(g, remaining, pkts, level_db, result):
+def draw_test(g, remaining, pkts, level_db, result, peak=None, thr=None):
+    """peak, thr: the loudest level so far and the level the child unit needs to raise an alert (the LVGL screen shows them as numbers; this
+    one keeps its bar, which is cheap to draw here)."""
     g.clear(BLACK)
     g.text_c("LIVE TEST", 24, 5, GRAY)
     if result is None:

@@ -15,6 +15,7 @@ import time
 
 import boards
 import version
+from helpers.sensitivity import threshold_db
 from ui import inputs
 from ui import intents as I
 from ui import menu
@@ -91,6 +92,20 @@ class Hud:
 
     def set_actions(self, **kw):
         self.actions.update(kw)
+
+    def test_threshold(self):
+        """The level (dB) a sound must reach for the child unit to raise an alert: its room floor plus the activity threshold of its
+        sensitivity setting (the parent's MIC item). What the live test compares the loudest frame with. None when not known (yet)."""
+        try:
+            fl, gs = self.actions.get("get_floor"), self.actions.get("get_sens")
+            return threshold_db(fl() if fl else None, gs() if gs else None)
+        except Exception:
+            return None
+
+    def _test_every_ms(self):
+        """How often the live test screen is redrawn: on a touch screen a redraw takes 100+ ms of the program's time, so once a second
+        (the number it shows changes slowly); the pixel screens redraw in a few ms and keep their bar moving."""
+        return 1000 if getattr(self.gfx, "screens", None) is not None else 250
 
     def _fail(self, e):
         print("[ui] error, screen disabled:", e)
@@ -255,6 +270,8 @@ class Hud:
         if t is not None and t["result"] is None:
             t["pkts"] += 1
             t["level"] = max(level_db, t["level"] - 2)
+            if level_db > t.get("peak", -99.0):
+                t["peak"] = level_db                 # the loudest frame so far: it stays on the screen
 
     def on_test_end(self):
         if self.test is not None:
@@ -330,9 +347,9 @@ class Hud:
             off = [i for i, n in enumerate(MENU_ITEMS) if n in self._disabled_items()]
             self._present(lambda g: S.draw_menu(g, labels, idx, "MENU", off), u["brightness"])
         elif s == TEST:
-            t = self.test or {"deadline": now, "pkts": 0, "level": -99.0, "result": None}
+            t = self.test or {"deadline": now, "pkts": 0, "level": -99.0, "result": None, "peak": -99.0, "thr": None}
             rem = max(0, time.ticks_diff(t["deadline"], now) // 1000)
-            self._present(lambda g: S.draw_test(g, rem, t["pkts"], t["level"], t["result"]), u["brightness"])
+            self._present(lambda g: S.draw_test(g, rem, t["pkts"], t["level"], t["result"], t.get("peak", -99.0), t.get("thr")), u["brightness"])
         elif s == ROLE:
             sw = self.switch
             if sw.state == "pick":
@@ -477,7 +494,8 @@ class Hud:
             fn = self.actions.get("test_live")
             ok = bool(fn and fn(self.u["test_s"]))
             self.test = {"deadline": time.ticks_add(now, self.u["test_s"] * 1000), "pkts": 0,
-                         "level": -99.0, "result": None if ok else False, "ended": False}
+                         "level": -99.0, "result": None if ok else False, "ended": False,
+                         "peak": -99.0, "thr": self.test_threshold()}
             self._go(TEST, now, 6000 if not ok else None)
         elif item == "MIC":
             fn = self.actions.get("sens_step")
@@ -558,7 +576,7 @@ class Hud:
                         need = self.u["test_s"] * 50 * 0.5
                         t["result"] = t["pkts"] >= need
                         self._go(TEST, now, 8000)
-                    elif time.ticks_diff(now, self._test_draw_t) >= 250:
+                    elif time.ticks_diff(now, self._test_draw_t) >= self._test_every_ms():
                         self._test_draw_t = now
                         self._draw(now)
                 elif self._expired(now, self._until):

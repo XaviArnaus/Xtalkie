@@ -182,5 +182,45 @@ check(v2.refreshes == 1, "a view that draws on demand is refreshed before the ba
 h2.state = ui.OFF
 h2._draw(t)
 check(v2.dark_calls == 1, "going dark puts up the view's wake-only screen")
+
+print("-- the live test's numbers")
+
+
+class TestScreens:
+    AMBER, GREEN = 1, 2
+    calls = []
+
+    @staticmethod
+    def draw_test(g, rem, pkts, level, result, peak=None, thr=None):
+        TestScreens.calls.append((rem, pkts, level, result, peak, thr))
+
+
+h3 = fresh()
+v3 = FakeView()
+v3.screens = TestScreens
+h3.gfx = v3
+h3._present = lambda draw, brightness: draw(v3)
+check(fresh().test_threshold() is None, "without the child's room floor (no heartbeat yet) the live test has no target")
+h3.set_actions(get_floor=lambda: -75.0, get_sens=lambda: 3, test_live=lambda s: True)
+check(h3.test_threshold() == -63.0, "the live test's target is the child's floor plus the threshold of its MIC level (-75 + 12 dB at level 3): %s" % h3.test_threshold())
+h3.set_actions(get_sens=lambda: 5)
+check(h3.test_threshold() == -67.0, "... and it follows the MIC setting (level 5: 8 dB above the floor)")
+h3.state, h3.idx = ui.MENU, ui.MENU_ITEMS.index("TEST LIVE")
+h3._select(1000)
+check(h3.state == ui.TEST and h3.test["thr"] == -67.0 and h3.test["peak"] == -99.0, "starting a test fixes the target and starts the peak at nothing")
+for lvl in (-70.0, -52.0, -61.0, -80.0):
+    h3.on_test_audio(lvl)
+check(h3.test["peak"] == -52.0 and h3.test["pkts"] == 4, "the peak is the loudest frame so far and never goes down")
+TestScreens.calls.clear()
+h3._draw(1500)
+check(TestScreens.calls and TestScreens.calls[-1][4] == -52.0 and TestScreens.calls[-1][5] == -67.0, "the screen is told the peak and the target")
+check(h3._test_every_ms() == 1000 and fresh()._test_every_ms() == 250,
+      "a touch screen redraws the test once a second (a redraw costs 100+ ms there); the pixel screen keeps 4 a second")
+draws = []
+h3._draw = lambda now: draws.append(now)
+h3._test_draw_t = 10000
+for now in (10300, 10600, 10990, 11000, 11500, 12000):
+    h3.tick(now)
+check(draws == [11000, 12000], "... so between two redraws there are none (%s)" % draws)
 config.state_save("sound_off", False)
 finish()

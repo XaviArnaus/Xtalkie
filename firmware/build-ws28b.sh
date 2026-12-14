@@ -29,6 +29,7 @@ SDKCONFIG_BASE="lib/micropython/ports/esp32/boards/sdkconfig.base"
 RESULT_SDKCONFIG="lib/micropython/ports/esp32/build-ESP32_GENERIC_S3-SPIRAM_OCT/sdkconfig"
 WANT_IRAM="${IRAM_SAFE:-0}"
 BASELINE="${BASELINE:-0}"
+UDP_MBOX="${UDP_MBOX:-32}"                         # packets the UDP receive queue holds; ESP-IDF's default is 6 (see below)
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'build-ws28b: %s\n' "$*" >&2; exit 1; }
@@ -54,6 +55,7 @@ if [ "$BASELINE" = "1" ]; then
     perl -pi -e "s/^(#define LV_FONT_MONTSERRAT_$s\\s+)1\\b/\${1}0/" lib/lv_conf.h
   done
   WANT_IRAM=0
+  UDP_MBOX=6                                       # the stock value: the baseline is the firmware as it was first built
 else
   say "fonts: Montserrat $FONTS"
   for s in $FONTS; do
@@ -83,20 +85,35 @@ set_iram() {
   fi
 }
 
+# The queue lwIP keeps for a UDP socket while the program is busy: 6 packets by default = 120 ms of audio at 50 packets a second, and only
+# 30 ms of an alert's pre-roll burst (up to 200 a second). A screen redraw takes 50 to 150 ms, so packets were lost whenever one fell
+# in a stream (tools: the parent's 10 s status line, "loop<=" next to "lost"). 32 packets hold 160 ms of a burst and 640 ms of a stream.
+set_udp() {
+  [ -f "$SDKCONFIG_BASE" ] || return 0
+  grep -v '^CONFIG_LWIP_UDP_RECVMBOX_SIZE=' "$SDKCONFIG_BASE" > "$SDKCONFIG_BASE.tmp" || true
+  mv "$SDKCONFIG_BASE.tmp" "$SDKCONFIG_BASE"
+  if [ "$UDP_MBOX" != "6" ]; then
+    say "sdkconfig: the UDP receive queue holds $UDP_MBOX packets (the default is 6)"
+    printf 'CONFIG_LWIP_UDP_RECVMBOX_SIZE=%s\n' "$UDP_MBOX" >> "$SDKCONFIG_BASE"
+  fi
+}
+
 if [ ! -f "$SDKCONFIG_BASE" ]; then
   say "MicroPython is not in lib/ yet: building once so that it is (the sdkconfig lines need it); then again with them"
   python3 make.py $BUILD_ARGS $PARTITION_ARG || true
   [ -f "$SDKCONFIG_BASE" ] || die "lib/micropython is still missing after the first build: read its output above"
 fi
 set_iram
+set_udp
 
 # ESP-IDF keeps an sdkconfig it generated before and only adds NEW defaults to it: a setting taken out of the defaults (or put in)
 # would not reach the build. When the generated file disagrees with what was asked for, remove it so that it is generated again.
 if [ -f "$RESULT_SDKCONFIG" ]; then
   HAS_IRAM=0
   grep -q "^CONFIG_LCD_RGB_ISR_IRAM_SAFE=y" "$RESULT_SDKCONFIG" && HAS_IRAM=1
-  if [ "$HAS_IRAM" != "$WANT_IRAM" ]; then
-    say "the sdkconfig of the last build disagrees with IRAM_SAFE=$WANT_IRAM: removing it, so that it is generated again"
+  HAS_UDP="$(grep -E '^CONFIG_LWIP_UDP_RECVMBOX_SIZE=' "$RESULT_SDKCONFIG" | head -n 1 | cut -d= -f2)"
+  if [ "$HAS_IRAM" != "$WANT_IRAM" ] || [ "$HAS_UDP" != "$UDP_MBOX" ]; then
+    say "the sdkconfig of the last build disagrees with IRAM_SAFE=$WANT_IRAM / UDP_MBOX=$UDP_MBOX: removing it, so that it is generated again"
     rm -f "$RESULT_SDKCONFIG"
   fi
 fi
@@ -125,6 +142,8 @@ elif grep -q "^CONFIG_LCD_RGB_ISR_IRAM_SAFE=y" "$RESULT_SDKCONFIG" 2>/dev/null; 
 fi
 
 say "done"
+GOT_UDP="$(grep -E '^CONFIG_LWIP_UDP_RECVMBOX_SIZE=' "$RESULT_SDKCONFIG" 2>/dev/null | head -n 1 | cut -d= -f2)"
+echo "the UDP receive queue of this build: ${GOT_UDP:-unknown} packets (asked for $UDP_MBOX)"
 ls -l build/*.bin 2>/dev/null || true
 echo "Flash it with the esptool line the build printed (it ends with:  write_flash ... --erase-all 0x0 <file>.bin ),"
 echo "after a 'bin/xtalkie backup' of the unit if its logs matter: erasing the flash erases the files, so deploy again after it."

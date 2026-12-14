@@ -175,6 +175,15 @@ class Net:
         except OSError:
             return False
 
+    def rssi(self):
+        """Signal strength of the access point in dBm (a station only), or None when it cannot be read."""
+        try:
+            if self.mode == "sta" and self.wlan is not None:
+                return self.wlan.status("rssi")
+        except Exception:
+            pass
+        return None
+
     def recv(self):
         try:
             return self.sock.recvfrom(1500)
@@ -202,6 +211,9 @@ class LoopbackNet:
     def send(self, data, addr):
         self.packets.append(data)
         return True
+
+    def rssi(self):
+        return None
 
     def recv(self):
         return None

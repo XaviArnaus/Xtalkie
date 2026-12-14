@@ -170,4 +170,52 @@ check(cap.has("[parent] link up") and cap.has("[parent] playing") and cap.has("[
       "it finds the child, takes the alert's stream and notices the link loss")
 check("write_payload" not in spy.calls and "open_tx" not in spy.calls, "the voice never reaches the audio object: no speaker is opened, no frame is played (%s)" % sorted(set(spy.calls)))
 check(spy.calls.count("beep") == 0, "the no-link alarm makes no beep (%d): the flashing cross is the alarm" % spy.calls.count("beep"))
+
+# ---------------------------------------------------------------- TEST LIVE on a screen that is slow to draw
+# The LVGL screen takes 100+ ms to redraw the test screen, four times a second. A parent with no speaker used to take one frame per
+# 20 ms pass and so, with the draws in between, fell behind, overflowed its queue and counted too few packets: "NO AUDIO" although
+# the level bar moved with the voice. Here the redraw is slowed to 150 ms and the child streams a 6 s test over real UDP.
+seen = {}
+orig_draw = ui.Hud._draw
+
+
+def slow_draw(self, now):
+    if self.role == "parent" and self.state == ui.TEST:
+        time.sleep(0.15)
+        t = self.test
+        if t is not None and t["result"] is not None:
+            seen["result"], seen["pkts"] = t["result"], t["pkts"]
+    return orig_draw(self, now)
+
+
+ui.Hud._draw = slow_draw
+mc2, sc2 = cfgfor(47510), cfgfor(47520)
+sc2["ui"]["test_s"] = 6
+mnet2, snet2 = Net(mc2, "child"), Net(sc2, "parent")
+mnet2.start(wifi=False)
+snet2.start(wifi=False)
+snet2.child_addr = ("127.0.0.1", 47510)
+mhud2 = ui.Hud(mc2, "child", board.i2c())
+silent_board(True)
+try:
+    shud2 = ui.Hud(sc2, "parent", board.i2c())
+finally:
+    silent_board(False)
+shud2.gfx.events = []                                  # what a touch screen's view has: touches arrive as (intent, argument)
+
+
+def touches():
+    time.sleep(1.8)
+    shud2.gfx.events.append((I.MENU, None))
+    time.sleep(0.6)
+    shud2.gfx.events.append((I.PICK, ui.MENU_ITEMS.index("TEST LIVE")))
+
+
+with Capture() as cap2:
+    run_pair(child, parent, mc2, sc2, ChildAudio([], 11.0), Spy(), mhud2, shud2, mnet2, snet2, 12, extra=(touches,))
+ui.Hud._draw = orig_draw
+need = 6 * 50 * 0.5
+check(cap2.has("live test for 6 s") and cap2.has("playing LIVE TEST"), "the live test starts from a touch on the menu and the child's audio comes back")
+check(seen.get("result") is True and seen.get("pkts", 0) >= need,
+      "a slow screen does not starve the live test: it counts %s packets (it needs %d) and passes (%s)" % (seen.get("pkts"), need, seen.get("result")))
 finish()
