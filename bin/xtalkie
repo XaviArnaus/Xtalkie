@@ -335,7 +335,21 @@ cmd_run() {
     [ $watch = 1 ] && warn "--watch only matters with --boot: without it the output is shown here anyway."
     note "mpremote soft-reboots the board before it runs the tool, so this is not a cold start: use --boot for that."
     note "Only the tool is sent, not lib/: if you changed library files, run '$0 deploy ...' first."
-    "$PY" -m mpremote connect "$PORT" run "$file"
+    local errf="/tmp/xtalkie-run-err.$$" rc=0
+    for try in 1 2; do
+      "$PY" -m mpremote connect "$PORT" run "$file" 2> "$errf" && rc=0 || rc=$?
+      if [ $rc -ne 0 ] && [ $try = 1 ] && grep -q "Device not configured" "$errf"; then
+        # the chip restarted while the tool ran. After a screen program a soft reboot crashes it once (the screen's C state outlives
+        # MicroPython's memory); a tool that really kills the chip kills it twice, and the second time is shown in full
+        warn "the board restarted while the tool ran (what a soft reboot does after a screen program): waiting for it, then running the tool once more"
+        sleep 6
+        continue
+      fi
+      cat "$errf" >&2
+      break
+    done
+    rm -f "$errf"
+    return $rc
   fi
 }
 

@@ -183,10 +183,10 @@ def main():
     elif args.dry_run:
         print("> exec <switch the board's watchdog off first (a --night board resets itself 15 s into a copy)>")
     elif not disarm_watchdog(args.port):
-        # a program running LVGL can swallow mpremote's Ctrl-C about half of the time: one more try usually gets in
-        print("the board did not answer: trying once more")
-        time.sleep(3)
-        if not disarm_watchdog(args.port):
+        # a screen program that is running crashes the chip at the first connection (RGBBus.deinit() in the soft reboot, see
+        # firmware/README.md): wait until the board answers again, which takes a few seconds (it restarts twice), and try once more
+        print("the board did not answer (a running screen program crashes it at the first connection): waiting for it")
+        if not wait_for_board(args.port) or not disarm_watchdog(args.port):
             sys.exit("deploy stopped: the board could not be prepared (nothing was copied). Press the RESET button and run it again.")
 
     if args.clean:

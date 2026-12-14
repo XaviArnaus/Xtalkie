@@ -39,7 +39,7 @@ lib/                 everything else; each layer only uses the layers above it i
                      intents.py + states.py + inputs.py (what a person wants, and how the BOOT button says it), playui.py (play screen)
   app/               child.py (child room), parent.py (parent), play.py (voice game)
 tools/               run by hand from Thonny (never at boot)
-  ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py  lcd_color_test.py  lcd_touch_test.py  lcd_text_test.py  touch_probe.py  boot_state.py
+  ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py  lcd_color_test.py  lcd_touch_test.py  lcd_text_test.py  touch_probe.py  boot_state.py  lcd_ui_demo.py  lcd_ui_bench.py  font_check.py  lcd_steps.py
 pc/                  runs on the computer, not on the board
   deploy.py          copies the project to a board and writes its config.json
   versions.py        lists the software version and role of every connected board (restarts them afterwards)
@@ -86,6 +86,9 @@ Board: Waveshare ESP32-S3-Touch-AMOLED-1.8, original revision (SH8601 panel, FT3
 
 ### Waveshare ESP32-S3-Touch-LCD-2.8B: the lvgl_micropython firmware
 
+The recipe is a script, `firmware/build-ws28b.sh`, explained in `firmware/README.md` (it also switches on the fonts the UI needs and
+puts the screen's interrupt handlers in IRAM). What follows is the plain build it starts from.
+
 This board runs another firmware: MicroPython with LVGL and the RGB display driver compiled in, from
 <https://github.com/lvgl-micropython/lvgl_micropython>. The unit used here runs MicroPython 1.27.0 (ESP-IDF 5.5), built
 from commit `d2d2646` on a Mac with:
@@ -100,9 +103,9 @@ python3 make.py esp32 BOARD=ESP32_GENERIC_S3 BOARD_VARIANT=SPIRAM_OCT --flash-si
 
 `SPIRAM_OCT` switches on the board's 8 MB of PSRAM, which the screen needs. The build prints the `esptool` command to flash
 it (the file is `build/lvgl_micropy_ESP32_GENERIC_S3-SPIRAM_OCT-16.bin`, written at offset 0; it erases the board). Read the
-upstream README before cloning: it says not to run any submodule commands, and to clone again instead of updating. The
-binary is not part of this repository. Keep a backup of a board's flash before flashing it
-(`esptool read_flash 0 0x1000000 backup.bin`).
+upstream README before cloning: it says not to run any submodule commands, and to clone again instead of updating. A build that has
+been tried is hosted in `firmware/` by `firmware/host-ws28b.sh` (`firmware/README.md` has the flashing line). Keep a backup of a
+board's flash before flashing it (`esptool read_flash 0 0x1000000 backup.bin`).
 
 **A quirk of this board's screen:** after a *software* restart of the chip (`machine.reset()`: a deploy, a role switch from
 the menu, a crash or watchdog restart) the RGB screen stays blank, while the RESET button, a power-up and a deep-sleep
