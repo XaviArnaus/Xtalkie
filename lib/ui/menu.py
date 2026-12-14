@@ -1,6 +1,7 @@
 # ui/menu.py -- pieces of the menu shared by every role (the parent unit's HUD and the play mode).
 #
-#   Button        the BOOT button: tap = "short", hold >= 1.2 s = "long" (reported on release)
+#   Button        the BOOT button: tap = "short", hold = "long": a hold is reported AS SOON AS it has lasted LONG_MS, while the
+#                 button is still down (so a person knows when to let go), and the release that follows reports nothing
 #   volume_actions  the VOLUME item
 #   RoleSwitch    pick a role -> confirm -> write config.json -> restart. Pure logic: the caller draws and acts.
 #   restart       the restart itself (marks "a person did this", then machine.reset())
@@ -9,6 +10,7 @@ import time
 from helpers import config
 
 LONG_MS = 1200
+TAP_MIN_MS = 40                              # a shorter contact is a bounce, not a tap
 
 
 class Button:
@@ -16,18 +18,29 @@ class Button:
         import boards
         from machine import Pin
         self.pin = Pin(boards.get().BOOT, Pin.IN, Pin.PULL_UP)
-        self._t = None
+        self._t = None                       # when the button went down (None: it is up)
+        self._fired = False                  # this press already reported its hold
 
     def read(self, now):
+        """"short" when a tap ends, "long" the moment a press has lasted LONG_MS (not at the release: a hold that is a little too short
+        used to turn into a tap without telling), else None. Call it often; a loop that stalls reports a hold late, not never."""
         down = self.pin.value() == 0
-        if down and self._t is None:
-            self._t = now
-        elif not down and self._t is not None:
-            held = time.ticks_diff(now, self._t)
-            self._t = None
-            if held >= LONG_MS:
+        if down:
+            if self._t is None:
+                self._t = now
+            elif not self._fired and time.ticks_diff(now, self._t) >= LONG_MS:
+                self._fired = True
                 return "long"
-            if held >= 40:
+        elif self._t is not None:
+            held = time.ticks_diff(now, self._t)
+            fired = self._fired
+            self._t = None
+            self._fired = False
+            if fired:
+                return None                  # the hold was reported while it lasted: its release is not a tap
+            if held >= LONG_MS:
+                return "long"               # the loop did not look while it lasted (it was busy): the duration says it was a hold
+            if held >= TAP_MIN_MS:
                 return "short"
         return None
 
@@ -56,6 +69,7 @@ class Button:
         while self.pin.value() == 0 and time.ticks_diff(time.ticks_ms(), t0) < limit_ms:
             time.sleep_ms(20)
         self._t = None
+        self._fired = False
 
 
 def volume_actions(audio):

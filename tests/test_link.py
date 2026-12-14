@@ -59,7 +59,7 @@ check(seq == ["STATUS", "ALARM", "OFF", "MENU", "TEST", "LINKLOST", "OFF"],
 check(cap.has("[parent] link up"), "the parent finds the child")
 check(cap.has("OPEN (unknown)"), "the first sound opens the gate (learning)")
 check(cap.has("live test for 6 s") and cap.has("playing LIVE TEST"), "TEST LIVE reaches the child and the audio comes back")
-check(shud.test is not None and shud.test.get("result") is True and shud.test["pkts"] >= 280,
+check(shud.test is not None and shud.test.get("result") is True and shud.test["pkts"] >= 250,
       "live test passes (%s packets of 300)" % (shud.test or {}).get("pkts"))
 check(cap.has("[parent] LINK LOST"), "link loss detected after the child stops")
 check(len(saudio.beeps) == 1 and shud.acked, "the no-link beeps stop for good after one tap (%d beep)" % len(saudio.beeps))

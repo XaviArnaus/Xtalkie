@@ -129,6 +129,44 @@ b.wait_release()
 check(clock[0] >= 1500 and b.pin.value() == 1 and b._t is None, "wait_release waits until the button is up")
 time.ticks_ms, time.sleep_ms = real, (lambda ms: None)
 
+# ---------------------------------------------------------------- the BOOT button: a hold is reported when it reaches its time
+print("-- tap and hold")
+
+
+def gestures(intervals, until=6000, step=20, busy=None):
+    """What Button.read reports when the button is down in these (from_ms, to_ms) intervals and the loop looks every `step` ms
+    (busy = (from, to): the loop does not look at all in that time). A list of (what, at which ms)."""
+    clock[0] = 0
+    down[:] = intervals
+    b = menu.Button()
+    b.pin = Pin()
+    out = []
+    while clock[0] < until:
+        if not (busy and busy[0] <= clock[0] < busy[1]):
+            ev = b.read(clock[0])
+            if ev:
+                out.append((ev, clock[0]))
+        clock[0] += step
+    return out
+
+
+check(gestures([(100, 400)]) == [("short", 400)], "a tap is reported when it ends")
+check(gestures([(100, 120)]) == [], "a 20 ms contact is a bounce: nothing")
+check(gestures([(100, 2100)]) == [("long", 1300)], "a hold is reported 1.2 s after the press, while the button is still down; the release then says nothing: %s"
+      % gestures([(100, 2100)]))
+check(gestures([(100, 1250)]) == [("short", 1260)], "a press just short of 1.2 s is still a tap, reported when it ends")
+check(gestures([(100, 300), (600, 2000)]) == [("short", 300), ("long", 1800)], "a tap, then a hold: each reported once")
+check(gestures([(0, 9000)]) == [("long", 1200)], "a button held for a long time reports ONE hold, no repeats")
+check(gestures([(100, 2100)], busy=(120, 2300)) == [("long", 2300)],
+      "a loop that was busy through the whole press still reports a hold, from its duration (not a tap)")
+clock[0] = 500
+down[:] = [(0, 100)]
+b = menu.Button()
+b.pin = Pin()
+b._t, b._fired = 5, True
+b.wait_release()
+check(b._t is None and b._fired is False, "wait_release forgets a press that was in progress, hold included")
+
 # ---------------------------------------------------------------- the chooser
 print("-- the chooser")
 from boards import ws18_amoled as board
