@@ -3,6 +3,22 @@
 Bump `VERSION` in `lib/version.py` for every change that goes onto a board, and add a line here.
 `pc/deploy.py` adds the git commit to what the board reports (`+` = modified files), `pc/versions.py` lists the boards.
 
+## 0.12.1
+- BOOT button, on every board and role: a hold is reported AS SOON AS it has lasted 1.2 s, while the button is still down, so a person
+  knows when to let go; before, it was reported at the release, and a hold that was a little too short turned into a tap without
+  telling. The release that follows a reported hold says nothing (it is not a tap). A tap is still reported when it ends, a press
+  just under 1.2 s is still a tap, a contact under 40 ms is a bounce, and a very long hold reports one event, with no repeats. If the
+  program was busy for the whole press, the duration still says it was a hold. The play mode keeps its rule that a long press while
+  a clip is being recorded is not acted on: a hold that reaches 1.2 s during a recording is ignored (hold again once it is over).
+- Live test, the same on the AMOLED units and on the 2.8B: the level bar is gone. The screen shows the time left and the loudest level
+  so far as a number (yellow below the target, green above it), the target (the level at which the child would raise an alert: its
+  room floor plus the threshold of its MIC level), and the packet count; it ends with AUDIO OK, TOO QUIET (packets arrived, the peak
+  stayed under the target) or NO AUDIO (too few packets). `ui/livetest.py` decides what is shown, for both screen sets. The screen is
+  redrawn once a second on every board (the AMOLED did it four times a second for its bar).
+- Tests: the BOOT gestures (`test_chooser.py`), the live test screen (`test_livetest.py`, `test_lvgl_ui.py`, `test_intents.py`); the
+  live-test bound in `test_link.py` is 250 packets of 300 instead of 280 (the product's own pass mark is 150; the test runs in real time
+  over UDP and could fail on a busy machine with nothing wrong).
+
 ## 0.12.0
 - A second board: the parent unit now runs on the Waveshare ESP32-S3-Touch-LCD-2.8B (`lib/boards/ws28b_lcd/`: 480x640 RGB
   ST7701 panel through LVGL, GT911 touch, TCA9554 expander, PCF85063 clock chip, battery on an ADC pin). The AMOLED units stay
