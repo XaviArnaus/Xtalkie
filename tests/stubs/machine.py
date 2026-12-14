@@ -66,6 +66,20 @@ class Pin:
         return BUTTON["fn"]() if self.n == 0 else self.v
 
 
+class ADC:
+    ATTN_0DB, ATTN_2_5DB, ATTN_6DB, ATTN_11DB = 0, 1, 2, 3
+    UV = {"v": 1300000}                 # what read_uv() returns, in microvolts; None makes it raise OSError (tests set it)
+
+    def __init__(self, pin, atten=None):
+        self.pin = pin
+        self.atten = atten
+
+    def read_uv(self):
+        if ADC.UV["v"] is None:
+            raise OSError("ADC not readable")
+        return ADC.UV["v"]
+
+
 class I2C:
     # expander registers (0x20) and power chip registers (0x34), shared by all instances
     REGS = {0x01: 0xFF, 0x03: 0xFF}

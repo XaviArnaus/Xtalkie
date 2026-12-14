@@ -13,8 +13,8 @@
 # stays as the way to say "the button was tapped / held".
 import time
 
+import boards
 import version
-from drivers.axp2101 import AXP2101
 from ui import inputs
 from ui import intents as I
 from ui import menu
@@ -36,7 +36,7 @@ class Hud:
         self.u = u
         self.role = role
         self.is_parent = role != "child"            # loopback behaves like the parent unit
-        self.bat = AXP2101(i2c)
+        self.bat = boards.load("battery").Battery(i2c)      # this board's battery: a power chip, or an analog input
         self._binfo = None
         self._btime = 0
         self.display = None

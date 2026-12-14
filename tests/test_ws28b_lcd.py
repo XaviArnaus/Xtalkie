@@ -301,4 +301,34 @@ except machine.Deepsleep:
 check(hopped, "clean_start: a watchdog restart gets the same treatment")
 machine.RTC().memory(b"")
 machine.CAUSE["v"] = machine.PWRON_RESET
+
+# ---- the battery: an analog input behind a divider (no power chip on this board)
+print("-- the battery")
+from boards.ws28b_lcd.battery import Battery
+
+bat = Battery()
+machine.ADC.UV["v"] = 1_300_000                 # 1.3 V at the pin x the divider (3.0) = 3.9 V at the battery
+pct, ext, usb, present = bat.read()
+check(present is True and ext is False and usb is False and pct == 60, "battery: 3.9 V is about 60 %% (%s)" % (bat.read(),))
+check(bat._adc.pin.n == board.BAT_ADC and bat._adc.atten == machine.ADC.ATTN_11DB, "battery: GPIO 4 with the 11 dB attenuation (up to ~3 V)")
+machine.ADC.UV["v"] = 1_334_000                 # 4.002 V at the battery: its own voltage, below the charger's
+check(bat.read() == (80, False, False, True), "battery: 4.0 V is 80 %% (%s)" % (bat.read(),))
+machine.ADC.UV["v"] = 1_390_000                 # what the board really read on USB with NO battery: 4170 mV
+check(bat.read() == (None, True, True, False), "battery: 4.17 V (the charger's, as measured with no battery) is 'on USB, percentage unknown' (%s)" % (bat.read(),))
+machine.ADC.UV["v"] = 1_400_000
+check(bat.read() == (None, True, True, False), "battery: 4.2 V is the same")
+machine.ADC.UV["v"] = 1_379_000                 # 4137 mV: just below the threshold
+check(bat.read()[1] is False and bat.read()[0] == 94, "battery: just below the threshold it is still the battery's own voltage (%s)" % (bat.read(),))
+machine.ADC.UV["v"] = 1_000_000
+check(bat.read() == (0, False, False, True), "battery: 3.0 V is a present battery, empty (%s)" % (bat.read(),))
+machine.ADC.UV["v"] = 150_000
+check(bat.read() == (None, False, False, False), "battery: nothing connected (the pin near 0 V): no battery, no percentage")
+machine.ADC.UV["v"] = None
+check(bat.read() == (None, False, False, False) and "not readable" in bat.debug(), "battery: an unreadable input does not raise")
+machine.ADC.UV["v"] = 1_300_000
+check("3900 mV" in bat.debug() and "1300 mV" in bat.debug(), "battery: debug() shows the pin's and the battery's voltage (%s)" % bat.debug())
+
+from boards.ws18_amoled import battery as amoled_battery
+from drivers.axp2101 import AXP2101
+check(amoled_battery.Battery is AXP2101, "the AMOLED board's battery is its AXP2101, as before")
 finish()

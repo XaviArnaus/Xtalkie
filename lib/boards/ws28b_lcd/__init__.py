@@ -9,6 +9,8 @@
 SDA, SCL = 15, 7                        # I2C: expander, touch, IMU, clock chip (one shared bus, see i2c())
 BOOT = 0                                # BOOT button
 BAT_ADC = 4                             # battery voltage (analog)
+BAT_DIVIDER = 3.0                       # battery volts = the pin's volts x this. VERIFIED with a multimeter on the battery connector:
+                                        # 4.18 V measured, 4.167 V computed from 1.389 V at the pin (0.3 % apart): the 1:2 divider.
 
 LCD_W, LCD_H = 480, 640                 # portrait
 UI = "lvgl"                              # the screen is drawn by LVGL, with touch (ui/lvgl_view.py); the AMOLED boards have no UI constant: pixels

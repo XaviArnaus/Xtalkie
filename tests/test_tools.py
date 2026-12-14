@@ -35,7 +35,8 @@ check(o[-1] == "done: the screen is dark again", "tools/ui_demo.py shows every s
 o = run(os.path.join(TOOLS, "screen_probe.py"))
 check(sum(1 for l in o if l.startswith(">>>")) == 8, "tools/screen_probe.py runs its 8 stages")
 o = run(os.path.join(TOOLS, "battery_check.py"))
-check(len(o) == 20 and "reg00=" in o[0], "tools/battery_check.py prints 20 readings")
+check(len(o) == 21 and o[0] == "board: ws18_amoled" and all("reg00=" in l for l in o[1:]),
+      "tools/battery_check.py names the board, then prints 20 readings of its power chip (%d lines)" % len(o))
 o = run(os.path.join(TOOLS, "disk.py"), lambda s: s.replace('walk("/")', "walk(%r)" % os.path.join(ROOT, "lib", "drivers")))
 check(any("es8311.py" in l for l in o) and o[0].startswith("flash:"), "tools/disk.py lists free space and files")
 
