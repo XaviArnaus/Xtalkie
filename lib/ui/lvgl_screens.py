@@ -204,7 +204,7 @@ def draw_linklost(g, phase):
     c = WHITE if phase == 0 else ORANGE
     _icon(scr, "cross", 220, c).align(lv.ALIGN.TOP_MID, 0, 110)
     F.text(scr, "NO LINK", SZ_HERO, c, 380)
-    F.text(scr, "TAP: MUTE", SZ_BODY, WHITE if phase == 0 else GRAY, 560)
+    F.text(scr, "TAP: DISMISS", SZ_BODY, WHITE if phase == 0 else GRAY, 560)
     _tap_anywhere(g, scr, I.ACK)
     g.load(scr)
 

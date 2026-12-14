@@ -62,7 +62,7 @@ check(cap.has("live test for 6 s") and cap.has("playing LIVE TEST"), "TEST LIVE 
 check(shud.test is not None and shud.test.get("result") is True and shud.test["pkts"] >= 250,
       "live test passes (%s packets of 300)" % (shud.test or {}).get("pkts"))
 check(cap.has("[parent] LINK LOST"), "link loss detected after the child stops")
-check(len(saudio.beeps) == 1 and shud.acked, "the no-link beeps stop for good after one tap (%d beep)" % len(saudio.beeps))
+check(len(saudio.beeps) == 0 and shud.acked, "the no-link alarm makes no beep at all, and a tap on it is still acknowledged (%d beeps)" % len(saudio.beeps))
 shud.on_link(True)
 check(not shud.acked and not shud.muted(0), "the link coming back clears the acknowledgement")
 shud.on_link(False)

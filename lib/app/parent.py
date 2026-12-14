@@ -3,7 +3,7 @@
 # Idle: no I2S, speaker amplifier off; the unit only listens on the network and sends a HELLO every
 # second. When audio arrives it waits for a few frames (jitter buffer), switches the speaker on and
 # plays; when the stream ends (END packet, or silence on the network) it switches the speaker off again.
-# If no packet from the child arrives for link_timeout_ms the alarm beeps every alarm_period_ms.
+# If no packet from the child arrives for link_timeout_ms the link is lost: the HUD shows the NO LINK screen (no beeps).
 import time
 
 import version
@@ -23,7 +23,6 @@ def run(cfg, audio, net, hud=None):
     verbose = sc["verbose"]
     jitter = sc["jitter_frames"]
     link_timeout = sc["link_timeout_ms"]
-    alarm_period = sc["alarm_period_ms"]
     my_version = version.full()
     peer_restart = None              # the child unit's restart code, as last reported
     gain = None                      # the audio object decides (automatic gain or fixed gain)
@@ -43,7 +42,6 @@ def run(cfg, audio, net, hud=None):
     child_state = None
     now = time.ticks_ms()
     last_hello = now - HELLO_MS
-    last_alarm = now - alarm_period
     last_audio_rx = now
     last_status = now
     last_min = now
@@ -250,13 +248,6 @@ def run(cfg, audio, net, hud=None):
                 print("[parent] LINK LOST")
                 log.write("parent", "LINK LOST")
                 hud.on_link(False)
-                last_alarm = now - alarm_period          # alarm right away
-            if not link_up and (last_hb is not None or sc["alarm_before_first_link"]):
-                if time.ticks_diff(now, last_alarm) >= alarm_period and not hud.muted(now):
-                    last_alarm = now
-                    print("[parent] ALARM: no signal from the child")
-                    log.write("parent", "alarm")
-                    audio.beep(abort=hud.silence_requested)      # a BOOT press during the beeps stops them at once
 
             if time.ticks_diff(now, last_min) >= 60000:
                 last_min = now

@@ -80,7 +80,7 @@ def draw_linklost(g, phase):
     c = WHITE if phase == 0 else ORANGE
     g.cross(184, 165, 190, c)
     g.text_c("NO LINK", 320, 8, c)
-    g.text_c("BUTTON: MUTE", 420, 2, WHITE if phase == 0 else GRAY)
+    g.text_c("BUTTON: DISMISS", 420, 2, WHITE if phase == 0 else GRAY)
 
 
 def draw_menu(g, items, idx, title="MENU", disabled=()):
