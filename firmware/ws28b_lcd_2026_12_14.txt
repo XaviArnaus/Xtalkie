@@ -2,12 +2,13 @@ ws28b_lcd_2026_12_14.bin -- firmware of the Waveshare ESP32-S3-Touch-LCD-2.8B (b
 
 what:         MicroPython with LVGL, the RGB display driver (st7701) and the GT911 touch driver, 16 MB flash, 8 MB octal PSRAM
 flash image:  the whole flash (bootloader, partition table, application): write it at offset 0, with --erase-all
-sha256:       303d8b88be71b45a528a8c8c1bb82e21c8cdbb884f3fc96559cdf334358eca9b
+sha256:       9c97db4eb4ffb6105f55e7697763e1a7387a7c42b4ec5f3c6cbe7aa28ce3eaa7
 size:         3316288 bytes
 lvgl_micropython commit:  d2d2646
 MicroPython:  78ff170
 Montserrat fonts switched on (px):  12 14 16 20 24 28 32 40 48 
 IRAM-safe screen interrupt (sdkconfig):  NOT SET
+UDP receive queue (sdkconfig):  32 packets (the stock value is 6: with it the parent lost 13-20 frames at the start of every alert)
 built:        2026-12-14
 
 flash:        esptool --chip esp32s3 -p <port> -b 460800 --before default_reset --after hard_reset write_flash \

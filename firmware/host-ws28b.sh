@@ -38,6 +38,7 @@ LVGL_MP="$(git -C "$DIR" rev-parse --short HEAD)"
 MP="$(git -C "$DIR/lib/micropython" describe --tags --always 2>/dev/null || echo unknown)"
 FONTS="$(grep -E '^#define LV_FONT_MONTSERRAT_[0-9]+[[:space:]]+1\b' "$DIR/lib/lv_conf.h" | sed -E 's/#define LV_FONT_MONTSERRAT_([0-9]+).*/\1/' | tr '\n' ' ')"
 IRAM="$(grep -E '^CONFIG_(LCD_RGB_ISR_IRAM_SAFE|GDMA_ISR_IRAM_SAFE|GDMA_CTRL_FUNC_IN_IRAM)=y' "$SDKCONFIG" 2>/dev/null | tr '\n' ' ')"
+UDP="$(grep -E '^CONFIG_LWIP_UDP_RECVMBOX_SIZE=' "$SDKCONFIG" 2>/dev/null | head -n 1 | cut -d= -f2)"
 
 cp "$SRC" "$OUT"
 cat > "$INFO" <<EOF
@@ -51,6 +52,7 @@ lvgl_micropython commit:  $LVGL_MP
 MicroPython:  $MP
 Montserrat fonts switched on (px):  $FONTS
 IRAM-safe screen interrupt (sdkconfig):  ${IRAM:-NOT SET}
+UDP receive queue (sdkconfig):  ${UDP:-unknown} packets (the stock value is 6)
 built:        $(date +%Y-%m-%d)
 
 flash:        esptool --chip esp32s3 -p <port> -b 460800 --before default_reset --after hard_reset write_flash \\

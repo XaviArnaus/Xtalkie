@@ -47,12 +47,21 @@ The script starts from the build this project was developed with (lvgl_micropyth
    is created and started" (`data_bus.init`, i.e. `esp_lcd_new_rgb_panel`), and the USB port vanished with the chip. The same build
    without the option passes every step. The default build leaves it out, and the script removes the lines (and the stale generated
    `sdkconfig`).
+3. **The UDP receive queue holds 32 packets instead of 6** (`CONFIG_LWIP_UDP_RECVMBOX_SIZE`, in the same `sdkconfig.base`; `UDP_MBOX=<n>`
+   changes it, and the build prints the value it really got). It is how many incoming packets lwIP keeps for a UDP socket while the
+   program is busy elsewhere. The child's audio is 50 packets a second and the start of an alert is a burst of up to 200 a second (the
+   pre-roll), so 6 packets are 120 ms of a stream but only 30 ms of a burst, while one redraw of the parent's screen takes 50 to
+   150 ms. Measured on the parent (its 10 s status line shows `lost`, `loop<=` = the longest pause of its loop, and the WiFi signal):
+   with 6, 5 to 11 % of the frames were lost, 13 to 20 of them at the start of every alert, always in the windows where `loop<=` was
+   about 100 ms and with a good signal (-50 to -60 dBm), so not the radio; with 32, **0 frames lost** in a Live Test and about eight
+   alert streams, `loop<=` unchanged. The cost is memory for the queued packets, roughly 25 KB at most while it is full. A changed
+   setting needs a full rebuild, and the script removes a generated `sdkconfig` that disagrees with it.
 
 Things that were measured and are NOT the problem, so they are not changed: the PSRAM already runs at 80 MHz (octal), and the
 pixel clock (12, 8 or 6 MHz) makes no difference to how long a screen takes to draw.
 
 The script also keeps the firmware that was in `build/` (as `build/previous_ws28b_<date-time>.bin`), and `BASELINE=1` rebuilds the
-firmware the project started with (no extra fonts, no IRAM setting).
+firmware the project started with (no extra fonts, no IRAM setting, a UDP queue of 6).
 
 ## A known limitation of this firmware: `RGBBus.deinit()` crashes the chip
 
@@ -79,7 +88,9 @@ workflow suffers.
    - `bin/xtalkie run font_check` says `OK: every text size the screens use has a real font`;
    - `bin/xtalkie run lcd_ui_bench` again: the lines with scaled text (24 and 40 px) should now cost about as much as the 16 px line,
      and `bin/xtalkie run lcd_ui_demo` should draw the status screen and the menu in about a third of the time;
-   - the screen still comes up after a software restart, a RESET and a power-up (`clean_start()` is unaffected, but check).
+   - the screen still comes up after a software restart, a RESET and a power-up (`clean_start()` is unaffected, but check);
+   - the build's last lines say `the UDP receive queue of this build: 32 packets (asked for 32)`; on a deployed parent, the 10 s status
+     lines keep `lost` near 0 through a Live Test and a few alerts.
 4. To test the interrupt change: deploy while a screen tool runs as `main.py` (`bin/xtalkie run lcd_touch_test --boot`, then deploy
    again, a few times). Before the change a deploy dropped the connection now and then.
 
@@ -92,7 +103,7 @@ firmware/host-ws28b.sh [DIR]
 ```
 
 It copies the build to `firmware/ws28b_lcd_<date>.bin` (about 3 MB: the whole flash image) and writes `ws28b_lcd_<date>.txt` next to it
-(what it is, the lvgl_micropython commit, the fonts and the IRAM setting that are really in it, the checksum, the flashing line). Run
+(what it is, the lvgl_micropython commit, the fonts, the IRAM setting and the UDP queue that are really in it, the checksum, the flashing line). Run
 it only after `font_check` says OK and the screen comes up after a software restart, a RESET and a power-up. The file stays in the
 git history for good, so host the builds you mean to keep. (If the repository grows too much, a GitHub release is the other place for it.)
 
