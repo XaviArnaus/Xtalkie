@@ -3,6 +3,15 @@
 Bump `VERSION` in `lib/version.py` for every change that goes onto a board, and add a line here.
 `pc/deploy.py` adds the git commit to what the board reports (`+` = modified files), `pc/versions.py` lists the boards.
 
+## 0.12.2
+- The no-link alarm no longer beeps. When the parent loses the child, the full-screen flashing cross is the whole alarm (it stays until a
+  tap or the link comes back); the periodic `audio.beep()` of `app/parent.py` is gone, with its `[parent] ALARM: no signal from the child`
+  line. The `[parent] LINK LOST` line and its entry in `events.csv` stay. A parent switched on while the child is not there yet (the old
+  `alarm_before_first_link` case) used to beep and is now silent: it never had a flashing screen, only the beeps.
+- The NO LINK screens say "DISMISS" ("BUTTON: DISMISS" / "TAP: DISMISS") instead of "MUTE": there is nothing left to mute.
+- Left in place, unused by the program for this alarm: the `alarm_period_ms` and `alarm_before_first_link` settings, `Hud.muted()`,
+  `Hud.silence_requested()` and the HUD's `acked` flag (a tap still sets it). `test_link.py` now expects no beep at all.
+
 ## 0.12.1
 - BOOT button, on every board and role: a hold is reported AS SOON AS it has lasted 1.2 s, while the button is still down, so a person
   knows when to let go; before, it was reported at the release, and a hold that was a little too short turned into a tap without
