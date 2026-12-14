@@ -11,6 +11,7 @@
 import lvgl as lv
 
 from ui import intents as I
+from ui import livetest as L
 from ui import lvgl_fonts as F
 
 W, H = 480, 640
@@ -242,43 +243,39 @@ def draw_message(g, title, detail, color):
     g.load(scr)
 
 
-def _db(level):
-    return "-- dB" if level is None or level <= -90 else "%d dB" % round(level)
-
-
 def draw_test(g, remaining, pkts, level_db, result, peak=None, thr=None):
     """The live test. No bar: it would have to be repainted many times a second and a repaint takes 100+ ms of the program's time here
     (the parent would drop packets of the very stream it is testing). Instead a NUMBER, redrawn about once a second: the loudest level
     so far (it only goes up), YELLOW while it is below the target and GREEN once it is above it, the target being the level at which
     the child unit would raise an alert (its room floor + the threshold of its MIC setting; thr is None until the parent knows it).
     Result: AUDIO OK (packets arrived and the target was reached), TOO QUIET (packets arrived, the peak stayed below the target) or
-    NO AUDIO (too few packets: the link, not the microphone)."""
+    NO AUDIO (too few packets: the link, not the microphone). What is shown is decided by ui/livetest.py, the same for every screen set."""
     scr = g.new_screen(BLACK)
     F.text(scr, "LIVE TEST", SZ_TITLE, GRAY, 24)
-    reached = thr is not None and peak is not None and peak >= thr
+    reached = L.reached(peak, thr)
     if result is None:
         F.text(scr, "%d S" % remaining, SZ_HERO, WHITE, 100)
         F.text(scr, "PEAK", SZ_LABEL, GRAY, 220)
-        F.text(scr, _db(peak), SZ_HERO, GREEN if reached else AMBER, 260)
+        F.text(scr, L.db_text(peak), SZ_HERO, GREEN if reached else AMBER, 260)
         if thr is not None:
-            F.text(scr, "TARGET %d dB" % round(thr), SZ_LABEL, GRAY, 340)
+            F.text(scr, L.target_text(thr), SZ_LABEL, GRAY, 340)
         F.text(scr, "PKT %d" % pkts, SZ_BUTTON, GRAY, 450)
         F.text(scr, "TALK NEAR THE CHILD UNIT", SZ_BODY, GRAY, 560)
     else:
-        quiet = bool(result) and thr is not None and not reached
-        col = RED if not result else (AMBER if quiet else GREEN)
+        out = L.outcome(result, peak, thr)
+        col = {"ok": GREEN, "quiet": AMBER, "none": RED}[out]
         ring = _box(scr, 190, 190, col, lv.RADIUS_CIRCLE)
         ring.align(lv.ALIGN.TOP_MID, 0, 100)
-        if not result:
+        if out == "none":
             _icon(ring, "cross", 110, WHITE).align(lv.ALIGN.CENTER, 0, 0)
-        elif quiet:
+        elif out == "quiet":
             _shape(ring, 100, 16, WHITE, 8, 0, 0)                  # a dash: it worked, but not loudly enough
         else:
             _icon(ring, "check", 110, WHITE).align(lv.ALIGN.CENTER, 0, 0)
-        F.text(scr, "NO AUDIO" if not result else ("TOO QUIET" if quiet else "AUDIO OK"), SZ_HERO, col, 320)
-        F.text(scr, "PEAK %s" % _db(peak), SZ_BUTTON, GREEN if reached else (AMBER if thr is not None else GRAY), 400)
+        F.text(scr, L.VERDICT[out], SZ_HERO, col, 320)
+        F.text(scr, "PEAK %s" % L.db_text(peak), SZ_BUTTON, GREEN if reached else (AMBER if thr is not None else GRAY), 400)
         if thr is not None:
-            F.text(scr, "TARGET %d dB" % round(thr), SZ_LABEL, GRAY, 445)
+            F.text(scr, L.target_text(thr), SZ_LABEL, GRAY, 445)
         F.text(scr, "PKT %d" % pkts, SZ_BUTTON, GRAY, 490)
         F.text(scr, "TAP: BACK", SZ_BODY, GRAY, 560)
     _tap_anywhere(g, scr, I.BACK)

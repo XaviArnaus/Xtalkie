@@ -6,7 +6,7 @@
 #   ALARM     (parent unit) voice / alert audio is playing: full-screen flashing bell, until dismissed
 #   LINKLOST  (parent unit) no signal from the child unit: flashing cross; BOOT acknowledges: the beeps stop until the link changes
 #   MENU      BOOT long press (parent unit): TEST LIVE / TEST ALARM / EXIT; tap = next, hold = select
-#   TEST      live test: the child unit streams its microphone for test_s seconds, level bar + packet count
+#   TEST      live test: the child unit streams its microphone for test_s seconds; the loudest level so far, the target, packet count
 #
 # What a person wants arrives as INTENTS (ui/intents.py): apply() holds every transition, and the input devices turn their
 # own gestures into intents (ui/inputs.py: the BOOT button; a touch screen posts its events in gfx.events). _on_button()
@@ -26,6 +26,7 @@ NOTE_MS = 3000
 MENU_ITEMS = ("TEST LIVE", "TEST ALARM", "VOLUME", "MIC", "CLIPS", "ROLE", "EXIT")
 LONG_MS = menu.LONG_MS
 BATT_REFRESH_MS = 30000
+TEST_REDRAW_MS = 1000                         # the live test screen shows numbers that change slowly: one redraw a second, on every board
 volume_actions = menu.volume_actions          # moved to ui/menu.py (shared with the play mode); kept importable from here
 
 
@@ -101,11 +102,6 @@ class Hud:
             return threshold_db(fl() if fl else None, gs() if gs else None)
         except Exception:
             return None
-
-    def _test_every_ms(self):
-        """How often the live test screen is redrawn: on a touch screen a redraw takes 100+ ms of the program's time, so once a second
-        (the number it shows changes slowly); the pixel screens redraw in a few ms and keep their bar moving."""
-        return 1000 if getattr(self.gfx, "screens", None) is not None else 250
 
     def _fail(self, e):
         print("[ui] error, screen disabled:", e)
@@ -576,7 +572,7 @@ class Hud:
                         need = self.u["test_s"] * 50 * 0.5
                         t["result"] = t["pkts"] >= need
                         self._go(TEST, now, 8000)
-                    elif time.ticks_diff(now, self._test_draw_t) >= self._test_every_ms():
+                    elif time.ticks_diff(now, self._test_draw_t) >= TEST_REDRAW_MS:
                         self._test_draw_t = now
                         self._draw(now)
                 elif self._expired(now, self._until):

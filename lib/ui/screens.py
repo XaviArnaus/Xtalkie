@@ -1,5 +1,6 @@
 # ui/screens.py -- the screens of the monitor, drawn with ui/gfx.py on a 368 x 448 panel.
 from ui.gfx import BLACK, WHITE, RED, GREEN, AMBER, ORANGE, GRAY, DGRAY
+from ui import livetest as L
 
 
 def draw_status(g, title, link_ok, me, other, other_name, hint, ver=None, warn=None, restart=None, note=None, sound_off=False, sound=True):
@@ -117,28 +118,35 @@ def draw_message(g, title, detail, color):
 
 
 def draw_test(g, remaining, pkts, level_db, result, peak=None, thr=None):
-    """peak, thr: the loudest level so far and the level the child unit needs to raise an alert (the LVGL screen shows them as numbers; this
-    one keeps its bar, which is cheap to draw here)."""
+    """The live test: the time left, the LOUDEST level so far as a number (yellow below the target, green once it is above it) and the
+    target, the level at which the child unit would raise an alert. When it ends: AUDIO OK / TOO QUIET / NO AUDIO. Decided by
+    ui/livetest.py, the same for every screen set. level_db (the level right now) is not shown: the peak is what matters."""
     g.clear(BLACK)
     g.text_c("LIVE TEST", 24, 5, GRAY)
+    reached = L.reached(peak, thr)
     if result is None:
-        g.text_c("LISTENING", 110, 5, WHITE)
-        g.text_c("%d S" % remaining, 175, 7, AMBER)
-        frac = max(0.0, min(1.0, (level_db + 80) / 50.0))
-        g.rect(24, 290, 320, 50, WHITE)
-        g.rect(28, 294, 312, 42, BLACK)
-        g.rect(28, 294, int(312 * frac), 42, GREEN if frac < 0.75 else AMBER)
+        g.text_c("%d S" % remaining, 90, 7, WHITE)
+        g.text_c("PEAK", 165, 3, GRAY)
+        g.text_c(L.db_text(peak), 200, 7, GREEN if reached else AMBER)
+        if thr is not None:
+            g.text_c(L.target_text(thr), 270, 3, GRAY)
         g.text_c("PKT %d" % pkts, 362, 4, GRAY)
         g.text_c("TALK NEAR THE CHILD UNIT", 420, 2, GRAY)
     else:
-        ok = result
-        g.circle(184, 190, 70, GREEN if ok else RED)
-        if ok:
-            g.check(184, 190, 70, WHITE)
+        out = L.outcome(result, peak, thr)
+        col = {"ok": GREEN, "quiet": AMBER, "none": RED}[out]
+        g.circle(184, 140, 70, col)
+        if out == "none":
+            g.cross(184, 140, 70, WHITE)
+        elif out == "quiet":
+            g.rect(144, 134, 80, 12, WHITE)                 # a dash: it worked, but not loudly enough
         else:
-            g.cross(184, 190, 70, WHITE)
-        g.text_c("AUDIO OK" if ok else "NO AUDIO", 300, 6, GREEN if ok else RED)
-        g.text_c("PKT %d" % pkts, 370, 4, GRAY)
+            g.check(184, 140, 70, WHITE)
+        g.text_c(L.VERDICT[out], 230, 6, col)
+        g.text_c("PEAK %s" % L.db_text(peak), 292, 4, GREEN if reached else (AMBER if thr is not None else GRAY))
+        if thr is not None:
+            g.text_c(L.target_text(thr), 335, 3, GRAY)
+        g.text_c("PKT %d" % pkts, 372, 3, GRAY)
 
 
 CYAN = (0, 170, 255)
