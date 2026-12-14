@@ -19,7 +19,7 @@ class Display:
         self.driver = None
         self.on = False
 
-    def init(self, backlight=100, settle_ms=100, cs_first=True, cs_release=False, full_buffer=True):
+    def init(self, backlight=100, settle_ms=100, cs_first=True, cs_release=False, full_buffer=True, pclk_hz=None):
         """Reset the panel, build the buses, send the init sequence, light the backlight. Once per boot.
         settle_ms: the wait between the panel's reset and its init sequence.
         cs_first: pull the panel's chip select low BEFORE the reset pulse (what a restart without power-off looks like to
@@ -27,7 +27,9 @@ class Display:
         cs_release: let the chip select go high again once the panel runs (Waveshare's demo does).
         full_buffer: give LVGL one buffer as big as the screen (in PSRAM), so it renders whole frames. False: the framework's
         small buffers (1/10 of the screen, in internal RAM) and band-by-band copying, which left a stale row of pixels across
-        a button now and then (a thin line in the previous colour). Whole frames are slower to draw: that is the price."""
+        a button now and then (a thin line in the previous colour). Whole frames are slower to draw: that is the price.
+        pclk_hz: the pixel clock, if not the board's (board.LCD_PCLK_HZ). The screen is scanned out of the same PSRAM the CPU draws
+        into, so a lower clock leaves the CPU more bandwidth (and lowers the refresh rate): for experiments."""
         global _started
         if _started:
             raise RuntimeError("the RGB panel was already started: it can be set up once per boot (press reset)")
@@ -48,7 +50,7 @@ class Display:
         from drivers.lvgl.st7701 import ST7701
 
         bus = {"hsync": board.LCD_HSYNC, "vsync": board.LCD_VSYNC, "de": board.LCD_DE, "pclk": board.LCD_PCLK,
-               "freq": board.LCD_PCLK_HZ}
+               "freq": pclk_hz or board.LCD_PCLK_HZ}
         for i, pin in enumerate(board.LCD_DATA):
             bus["data%d" % i] = pin
         bus.update(board.LCD_TIMING)

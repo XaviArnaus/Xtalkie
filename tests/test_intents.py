@@ -142,9 +142,17 @@ class FakeView:
         self.screens = object()
         self.events = []
         self.polls = []
+        self.refreshes = 0
+        self.dark_calls = 0
 
     def poll(self, now):
         self.polls.append(now)
+
+    def refresh(self):
+        self.refreshes += 1
+
+    def dark(self):
+        self.dark_calls += 1
 
 
 h = fresh()
@@ -165,5 +173,14 @@ h.acked = False
 view.events.append((I.WAKE, None))
 h.tick(t + 20)
 check(h.state == ui.STATUS and h.acked, "a touch while the link is down also silences the beeps")
+
+h2 = fresh()
+v2 = FakeView()
+h2.gfx = v2
+h2._present(lambda g: None, 50)
+check(v2.refreshes == 1, "a view that draws on demand is refreshed before the backlight shows the screen")
+h2.state = ui.OFF
+h2._draw(t)
+check(v2.dark_calls == 1, "going dark puts up the view's wake-only screen")
 config.state_save("sound_off", False)
 finish()

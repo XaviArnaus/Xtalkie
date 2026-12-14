@@ -334,6 +334,7 @@ cmd_run() {
   else
     [ $watch = 1 ] && warn "--watch only matters with --boot: without it the output is shown here anyway."
     note "mpremote soft-reboots the board before it runs the tool, so this is not a cold start: use --boot for that."
+    note "Only the tool is sent, not lib/: if you changed library files, run '$0 deploy ...' first."
     "$PY" -m mpremote connect "$PORT" run "$file"
   fi
 }

@@ -227,6 +227,11 @@ d5.init(60, full_buffer=False)
 bus5, drv5 = d5.driver.kw["data_bus"], d5.driver
 check(bus5.allocated == [] and "frame_buffer1" not in drv5.kw,
       "full_buffer=False: the framework chooses LVGL's (small) buffers")
+_display_module._started = False
+d6 = Display(Chip())
+d6.init(60, pclk_hz=9_000_000)
+check(d6.driver.kw["data_bus"].kw["freq"] == 9_000_000 and bus.kw["freq"] == 12_000_000,
+      "pclk_hz: the pixel clock can be changed for an experiment; the board's 12 MHz is the default")
 
 # ---- the init table itself
 check(all(len(r) == 3 and isinstance(r[0], int) and 0 <= r[0] <= 255 and isinstance(r[1], bytes) and isinstance(r[2], int)

@@ -256,6 +256,9 @@ class Hud:
         """Draw a screen (the panel is still dark if it was off), then show it at this brightness."""
         t0 = time.ticks_ms()
         draw(self.gfx)
+        sync = getattr(self.gfx, "refresh", None)
+        if sync is not None:
+            sync()                                   # an LVGL view draws now, before the backlight shows it
         self.display.show(brightness)
         self.last_draw_ms = time.ticks_diff(time.ticks_ms(), t0)
 
@@ -266,6 +269,9 @@ class Hud:
         u = self.u
         s = self.state
         if s == OFF:
+            dark = getattr(self.gfx, "dark", None)
+            if dark is not None:
+                dark()                               # an LVGL view puts up a blank screen that only wakes the unit when touched
             self.display.hide()
         elif s == STATUS:
             me = self.battery_info(now)

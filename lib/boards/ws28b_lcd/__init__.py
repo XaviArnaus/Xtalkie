@@ -11,6 +11,7 @@ BOOT = 0                                # BOOT button
 BAT_ADC = 4                             # battery voltage (analog)
 
 LCD_W, LCD_H = 480, 640                 # portrait
+UI = "lvgl"                              # the screen is drawn by LVGL, with touch (ui/lvgl_view.py); the AMOLED boards have no UI constant: pixels
 LCD_BL = 6                              # backlight (high = on)
 LCD_HSYNC, LCD_VSYNC, LCD_DE, LCD_PCLK = 38, 39, 40, 41
 LCD_DATA = (5, 45, 48, 47, 21,          # B0..B4
