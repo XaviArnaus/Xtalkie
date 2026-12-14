@@ -35,7 +35,8 @@ lib/                 everything else; each layer only uses the layers above it i
   helpers/           config.py (config.json + state.json), log.py (rotating log), clock.py (date and time stamp), watchdog.py, clips.py (WAV clips, capped)
   net/               link.py (WiFi access point / station + UDP), proto.py (wire protocol)
   dsp/               gate.py (the detection algorithm), clipper.py (level trigger for the play mode), effects.py (speed); no hardware access
-  ui/                gfx.py (font + icons), screens.py (the screens), hud.py (button, battery, menu, test mode), playui.py (play screen)
+  ui/                gfx.py (font + icons), screens.py (the screens), hud.py (the screens' state machine, battery, menu, test mode),
+                     intents.py + states.py + inputs.py (what a person wants, and how the BOOT button says it), playui.py (play screen)
   app/               child.py (child room), parent.py (parent), play.py (voice game)
 tools/               run by hand from Thonny (never at boot)
   ui_demo.py  screen_probe.py  battery_check.py  disk.py  record_raw.py  clock_probe.py  cleanup_old.py  lcd_color_test.py  lcd_touch_test.py  lcd_text_test.py  touch_probe.py  boot_state.py
