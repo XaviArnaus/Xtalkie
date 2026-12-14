@@ -20,7 +20,7 @@ BOOT_DELAY_MS = 0           # wait this long before starting the screen at all (
 SETTLE_MS = 100             # wait between the panel's reset and its init sequence (the demo uses 100)
 CS_FIRST = True             # True: the panel's chip select is already low while the panel is reset
 CS_RELEASE = False         # True: the chip select goes high again once the panel runs (as in Waveshare's demo)
-FULL_BUFFER = True         # True: LVGL gets a screen-sized buffer in PSRAM (whole-frame rendering) instead of small ones
+FULL_BUFFER = True          # True (the default): LVGL renders whole frames into a screen-sized buffer; False: small partial buffers
 
 try:
     board.clean_start()                 # after a software restart (a deploy, run --boot) the screen needs one more, chip-level restart

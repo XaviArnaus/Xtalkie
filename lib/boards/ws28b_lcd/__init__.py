@@ -100,8 +100,9 @@ def clean_start():
     if mem.endswith(_HOP):
         rtc.memory(mem[:-len(_HOP)])              # the restart we asked for has happened: give the marker back
         return False
-    if machine.reset_cause() in (0, machine.PWRON_RESET, machine.DEEPSLEEP_RESET):
-        return False                              # RESET button / USB reset (reports 0), power-up, or our own hop
+    if machine.reset_cause() in (0, machine.PWRON_RESET, machine.DEEPSLEEP_RESET, machine.SOFT_RESET):
+        return False                              # RESET button / USB reset (reports 0), power-up, our own hop, or a soft reboot
+                                                  # (Thonny's Run, mpremote run): the chip itself was not restarted
     rtc.memory(mem + _HOP)
     print("[board] started after a software restart: restarting the chip once more, so that the screen comes up")
     time.sleep_ms(100)

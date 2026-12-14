@@ -86,6 +86,11 @@ def main():
     role = cfg["role"]
     import version
     print("xtalkie %s: role '%s'" % (version.full(), role))
+    import boards
+    board = boards.get(cfg["board"])                      # the hardware of this unit (lib/boards/<name>/)
+    clean = getattr(board, "clean_start", None)           # a board may need a chip-level restart after a software one: it must
+    if clean is not None:                                # come first, whatever the role (idle too), and BEFORE bootinfo.begin():
+        clean()                                          # a restart is not a crash
     if role == "idle":
         print("idle: nothing started (use this role to run the tools on a clean board)")
         return
@@ -93,12 +98,7 @@ def main():
 
     from helpers import bootinfo
     from ui import boot as bootscr
-    import boards
-    board = boards.get(cfg["board"])                      # the hardware of this unit (lib/boards/<name>/)
     u = cfg["ui"]
-    clean = getattr(board, "clean_start", None)           # a board may need a chip-level restart after a software one;
-    if clean is not None:                                # it must come BEFORE begin(): a restart is not a crash
-        clean()
     info = bootinfo.begin()
     show = bootscr.should_show(u["boot_screen"], role, info["manual"])
     print("[boot] last run ended: %s; reset cause: %s; started by a person: %s; crashes in a row: %d; start-up screen: %s" % (

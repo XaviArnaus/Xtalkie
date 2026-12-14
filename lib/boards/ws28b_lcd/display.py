@@ -19,14 +19,15 @@ class Display:
         self.driver = None
         self.on = False
 
-    def init(self, backlight=100, settle_ms=100, cs_first=True, cs_release=False, full_buffer=False):
+    def init(self, backlight=100, settle_ms=100, cs_first=True, cs_release=False, full_buffer=True):
         """Reset the panel, build the buses, send the init sequence, light the backlight. Once per boot.
         settle_ms: the wait between the panel's reset and its init sequence.
         cs_first: pull the panel's chip select low BEFORE the reset pulse (what a restart without power-off looks like to
         the panel, because the expander keeps its outputs). True is the setting every successful run of the screen used.
         cs_release: let the chip select go high again once the panel runs (Waveshare's demo does).
-        full_buffer: give LVGL one buffer as big as the screen (in PSRAM) instead of the framework's small ones (1/10 of
-        the screen, in internal RAM): LVGL then renders whole frames, with no band-by-band copying. Costs speed and memory."""
+        full_buffer: give LVGL one buffer as big as the screen (in PSRAM), so it renders whole frames. False: the framework's
+        small buffers (1/10 of the screen, in internal RAM) and band-by-band copying, which left a stale row of pixels across
+        a button now and then (a thin line in the previous colour). Whole frames are slower to draw: that is the price."""
         global _started
         if _started:
             raise RuntimeError("the RGB panel was already started: it can be set up once per boot (press reset)")

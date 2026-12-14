@@ -218,15 +218,15 @@ Display(chip4).init(60, cs_first=False)
 check(chip4.out == [0x7F, 0x7E, 0x7F, 0x7B],
       "cs_first=False: the chip select goes low only after the reset pulse (outputs %s)" % [hex(x) for x in chip4.out])
 
-# full_buffer: one screen-sized buffer in PSRAM for LVGL, allocated after lv.init(); not without the option
-check("frame_buffer1" not in drv.kw and bus.allocated == [], "default: the framework chooses LVGL's buffers")
+# full_buffer: whole-frame rendering is the default (one screen-sized buffer in PSRAM, allocated after lv.init()); False opts out
+check(bus.allocated == [(480 * 640 * 2, 4)] and len(drv.kw["frame_buffer1"]) == 480 * 640 * 2,
+      "default: a buffer of exactly width x height x 2 bytes, in PSRAM, handed to the driver (%s)" % bus.allocated)
 _display_module._started = False
-inits_before = len(lv_inits)
 d5 = Display(Chip())
-d5.init(60, full_buffer=True)
+d5.init(60, full_buffer=False)
 bus5, drv5 = d5.driver.kw["data_bus"], d5.driver
-check(bus5.allocated == [(480 * 640 * 2, 4)] and len(drv5.kw["frame_buffer1"]) == 480 * 640 * 2 and len(lv_inits) == inits_before + 1,
-      "full_buffer: a buffer of exactly width x height x 2 bytes, in PSRAM, handed to the driver (%s)" % bus5.allocated)
+check(bus5.allocated == [] and "frame_buffer1" not in drv5.kw,
+      "full_buffer=False: the framework chooses LVGL's (small) buffers")
 
 # ---- the init table itself
 check(all(len(r) == 3 and isinstance(r[0], int) and 0 <= r[0] <= 255 and isinstance(r[1], bytes) and isinstance(r[2], int)
@@ -271,7 +271,8 @@ from helpers import bootinfo
 
 bootinfo.mark(bootinfo.MANUAL)                  # what a role switch or a deploy leaves behind
 marker = bytes(machine.RTC().memory())
-for cause, what in ((machine.PWRON_RESET, "a power-up"), (0, "the RESET button (reports 0)"), (machine.DEEPSLEEP_RESET, "a wake-up")):
+for cause, what in ((machine.PWRON_RESET, "a power-up"), (0, "the RESET button (reports 0)"), (machine.DEEPSLEEP_RESET, "a wake-up"),
+                    (machine.SOFT_RESET, "a soft reboot (Thonny's Run, mpremote run)")):
     machine.CAUSE["v"] = cause
     check(board.clean_start() is False and machine.DEEPSLEEPS == [] and bytes(machine.RTC().memory()) == marker,
           "clean_start: nothing to do after %s" % what)
