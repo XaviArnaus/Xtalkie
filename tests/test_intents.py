@@ -214,13 +214,22 @@ check(h3.test["peak"] == -52.0 and h3.test["pkts"] == 4, "the peak is the loudes
 TestScreens.calls.clear()
 h3._draw(1500)
 check(TestScreens.calls and TestScreens.calls[-1][4] == -52.0 and TestScreens.calls[-1][5] == -67.0, "the screen is told the peak and the target")
-check(h3._test_every_ms() == 1000 and fresh()._test_every_ms() == 250,
-      "a touch screen redraws the test once a second (a redraw costs 100+ ms there); the pixel screen keeps 4 a second")
+check(ui.TEST_REDRAW_MS == 1000, "the live test is redrawn once a second")
 draws = []
 h3._draw = lambda now: draws.append(now)
 h3._test_draw_t = 10000
 for now in (10300, 10600, 10990, 11000, 11500, 12000):
     h3.tick(now)
-check(draws == [11000, 12000], "... so between two redraws there are none (%s)" % draws)
+check(draws == [11000, 12000], "... on a touch screen: between two redraws there are none (%s)" % draws)
+h4 = fresh()                                         # the AMOLED's pixel screen: the same rate
+h4.set_actions(get_floor=lambda: -75.0, get_sens=lambda: 3, test_live=lambda s: True)
+h4.state, h4.idx = ui.MENU, ui.MENU_ITEMS.index("TEST LIVE")
+h4._select(1000)
+draws = []
+h4._draw = lambda now: draws.append(now)
+h4._test_draw_t = 10000
+for now in (10300, 10600, 10990, 11000, 11500, 12000):
+    h4.tick(now)
+check(draws == [11000, 12000], "... and on the pixel screen too (%s)" % draws)
 config.state_save("sound_off", False)
 finish()
