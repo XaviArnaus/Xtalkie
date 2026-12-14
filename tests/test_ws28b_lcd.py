@@ -331,4 +331,56 @@ check("3900 mV" in bat.debug() and "1300 mV" in bat.debug(), "battery: debug() s
 from boards.ws18_amoled import battery as amoled_battery
 from drivers.axp2101 import AXP2101
 check(amoled_battery.Battery is AXP2101, "the AMOLED board's battery is its AXP2101, as before")
+
+# ---- the clock: the logic every board shares (helpers/clocksync.py), with this board's chip (the PCF85063 on the shared bus)
+print("-- the clock")
+from boards.ws28b_lcd import rtc
+from drivers.pcf85063 import PCF85063
+from helpers import clocksync
+
+
+class FakeChip:
+    """An I2C bus with a PCF85063 on it (registers 0x00..0x0A), or with nothing on it."""
+
+    def __init__(self, present=True):
+        self.regs = [0] * 11
+        self.regs[4] = 0x80                       # never set: oscillator-stopped flag
+        self.present = present
+
+    def readfrom_mem(self, addr, reg, n):
+        if not self.present:
+            raise OSError(19)
+        return bytes(self.regs[reg:reg + n])
+
+    def writeto_mem(self, addr, reg, data):
+        if not self.present:
+            raise OSError(19)
+        for i, b in enumerate(data):
+            self.regs[reg + i] = b
+
+
+REAL_LOCALTIME = time.localtime
+NOW = (2026, 11, 27, 8, 15, 28, 4, 331)           # time.localtime(): (y, m, d, h, mi, s, weekday, yearday)
+LOST = (2000, 1, 1, 0, 0, 46, 5, 1)               # an ESP32 clock after a power cut
+T = (2026, 11, 27, 4, 8, 15, 28)                  # the same moment as (y, m, d, weekday, h, mi, s)
+check(rtc.INFO is clocksync.INFO and rtc.MIN_YEAR == 2024, "the 2.8B's rtc module shares the logic and the state with every board")
+machine.RTC.DT["t"] = (2000, 1, 1, 5, 0, 0, 0, 0)
+good = FakeChip()
+PCF85063(good).set(T)
+time.localtime = lambda: LOST
+check(rtc.init(good) == "chip" and machine.RTC().datetime()[:7] == T and rtc.INFO == {"source": "chip", "system_was_set": False},
+      "clock: the chip is trusted and the ESP32's clock was lost: the chip wins (%s)" % rtc.INFO)
+time.localtime = lambda: NOW
+stale = FakeChip()
+check(rtc.init(stale) == "system->chip" and PCF85063(stale).datetime() == T, "clock: a chip never set takes the ESP32's time")
+check(rtc.init(FakeChip(present=False)) == "system", "clock: no chip answering: the ESP32's clock alone")
+time.localtime = lambda: LOST
+check(rtc.init(FakeChip()) == "none", "clock: nothing set anywhere: 'none'")
+target = FakeChip()
+check(rtc.set((2026, 11, 27, 4, 8, 30, 0), target) is True and PCF85063(target).datetime() == (2026, 11, 27, 4, 8, 30, 0)
+      and machine.RTC().datetime()[:7] == (2026, 11, 27, 4, 8, 30, 0), "clock: set() sets the chip and the ESP32's clock")
+check(rtc.set(T, FakeChip(present=False)) is False, "clock: set() says so when the chip did not answer")
+time.localtime = REAL_LOCALTIME
+from boards.ws18_amoled import rtc as amoled_rtc
+check(amoled_rtc.INFO is rtc.INFO, "the AMOLED board's rtc shares the same logic and state")
 finish()

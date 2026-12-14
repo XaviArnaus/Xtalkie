@@ -36,6 +36,11 @@ def board_code(now=None):
             "print('XT-TIME %%04d-%%02d-%%02d %%02d:%%02d:%%02d' %% now[:6])\n" % t)
 
 
+def missing_mpremote(stderr):
+    """True when the Python that runs this script has no mpremote (then the board was never asked anything)."""
+    return "No module named mpremote" in (stderr or "")
+
+
 def parse_answer(text):
     """('YYYY-MM-DD HH:MM:SS' the board printed or None, what it said about the chip or None)."""
     when, chip = None, None
@@ -60,6 +65,11 @@ def main():
         print("would run: mpremote connect %s exec <<EOF\n%sEOF" % (args.port, code))
         return 0
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=40)
+    if missing_mpremote(r.stderr):
+        print("mpremote is not installed for this Python (%s): the board was not asked anything.\n"
+              "Use  bin/xtalkie settime  (it picks the Python that has mpremote), or:  %s -m pip install mpremote"
+              % (sys.executable, sys.executable))
+        return 1
     answer, chip = parse_answer(r.stdout)
     if r.returncode or answer is None:
         print("the board did not answer:", (r.stderr or r.stdout).strip()[-300:])

@@ -1,4 +1,4 @@
-# drivers/pcf85063.py -- PCF85063A real-time clock chip (I2C 0x51), on the Waveshare ESP32-S3 AMOLED boards.
+# drivers/pcf85063.py -- PCF85063A real-time clock chip (I2C 0x51), on both Waveshare boards (the ESP32-S3 AMOLED 1.8 and the 2.8B LCD).
 # It keeps counting while the board is switched off (as long as its supply stays on), so it is the clock that
 # survives a power cut. A chip that was never set, or whose oscillator stopped, has the OS flag (bit 7 of the
 # seconds register) set: its time is then NOT trustworthy. Writing the time clears that flag.
